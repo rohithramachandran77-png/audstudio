@@ -158,6 +158,26 @@ fun StudioScreen(
             }
         }
         if (activeMode != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = activeMode.specTier,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    color = AudColors.PureWhite
+                )
+                Text(
+                    text = activeMode.stageSpec,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 9.sp,
+                    color = AudColors.TextSecondary
+                )
+            }
             Text(
                 text = activeMode.tagline,
                 fontSize = 11.sp,
@@ -168,10 +188,22 @@ fun StudioScreen(
         // Signature Macro Controls: Reveal Hidden Instruments + Surround + Air
         StudioCard {
             SectionLabel(
-                title = "Hidden Instrument Engine",
+                title = "Hidden Instrument Engine · V1.2",
                 trailing = if (settings.masterEnabled) "LIVE" else "FLAT"
             )
             Spacer(modifier = Modifier.height(12.dp))
+
+            PrecisionSlider(
+                title = "Mode Intensity",
+                subtitle = "Scales every active mode's EQ, micro-detail, air & surround power",
+                valueText = "${(settings.masterIntensity * 100).roundToInt()}%",
+                value = settings.masterIntensity,
+                valueRange = 0.5f..1.5f,
+                onValueChange = {
+                    onUpdateSettings(settings.copy(masterIntensity = it))
+                }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
 
             PrecisionSlider(
                 title = "Reveal Detail",
@@ -186,7 +218,7 @@ fun StudioScreen(
 
             PrecisionSlider(
                 title = "Harmonic Air",
-                subtitle = "Synthesizes studio sparkle & hi-hat overtones above 3.2 kHz",
+                subtitle = "Synthesizes studio sparkle & hi-hat overtones above 2.8 kHz",
                 valueText = "${(settings.harmonicExciter * 100).roundToInt()}%",
                 value = settings.harmonicExciter,
                 onValueChange = {
@@ -240,7 +272,7 @@ fun StudioScreen(
                         color = AudColors.PureWhite
                     )
                     Text(
-                        text = "Combines M/S widening, nearfield crossfeed & room early reflections.",
+                        text = "Mono-bass-safe M/S widening, nearfield crossfeed & 4-tap room reflections.",
                         fontSize = 11.sp,
                         color = AudColors.TextMuted
                     )
@@ -266,7 +298,7 @@ fun StudioScreen(
                 title = "Stereo Width",
                 valueText = "${(settings.stereoWidth * 100).roundToInt()}%",
                 value = settings.stereoWidth,
-                valueRange = 0.5f..2.0f,
+                valueRange = 0.5f..2.2f,
                 onValueChange = {
                     onUpdateSettings(settings.copy(activeModeId = "custom", stereoWidth = it))
                 }

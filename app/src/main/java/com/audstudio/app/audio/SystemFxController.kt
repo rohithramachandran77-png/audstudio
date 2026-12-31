@@ -199,43 +199,45 @@ class SystemFxController {
                             dp.setPreEqBandAllChannelsTo(i, preBand)
                         }
 
-                        // MBC: 3-band dynamics tuned to lift quiet micro-instruments
-                        val reveal = settings.revealDetail
-                        val punch = settings.bassPunch
-                        val exciter = settings.harmonicExciter
+                        // MBC: 3-band dynamics tuned to lift quiet micro-instruments (v1.2 boosted specs)
+                        val intensity = settings.masterIntensity.coerceIn(0.5f, 1.5f)
+                        val reveal = (settings.revealDetail * intensity).coerceIn(0f, 1.4f)
+                        val punch = (settings.bassPunch * intensity).coerceIn(0f, 1.4f)
+                        val exciter = (settings.harmonicExciter * intensity).coerceIn(0f, 1.4f)
                         val mbcLow = DynamicsProcessing.MbcBand(
                             true, 220f,
-                            8f, 120f,
-                            1.8f, -20f,
+                            8f, 115f,
+                            2.0f, -20f,
                             6f, -55f, 1.0f,
-                            punch * 2.5f, 0f
+                            punch * 3.4f, 0.5f
                         )
                         val mbcMid = DynamicsProcessing.MbcBand(
-                            true, 3200f,
-                            12f, 95f,
-                            1.6f + reveal * 1.4f, -26f,
+                            true, 3000f,
+                            10f, 90f,
+                            1.8f + reveal * 1.6f, -27f,
                             8f, -52f, 1.0f,
-                            reveal * 2.2f, reveal * 2.4f
+                            reveal * 2.9f, reveal * 3.1f
                         )
                         val mbcHigh = DynamicsProcessing.MbcBand(
                             true, 18000f,
-                            6f, 75f,
-                            1.5f + reveal * 1.2f, -28f,
+                            5f, 70f,
+                            1.7f + reveal * 1.4f, -29f,
                             8f, -54f, 1.0f,
-                            (reveal * 1.8f + exciter * 2.4f), (exciter * 2.0f + reveal * 1.8f)
+                            (reveal * 2.4f + exciter * 3.1f), (exciter * 2.6f + reveal * 2.3f)
                         )
                         dp.setMbcBandAllChannelsTo(0, mbcLow)
                         dp.setMbcBandAllChannelsTo(1, mbcMid)
                         dp.setMbcBandAllChannelsTo(2, mbcHigh)
 
-                        // PostEQ: subtle air & transient clarity shelf
+                        // PostEQ: enhanced air & transient clarity shelf (v1.2)
                         for (i in 0 until 10) {
                             val extra = when (i) {
-                                7 -> settings.transientClarity * 1.8f
-                                8 -> settings.harmonicExciter * 2.5f
-                                9 -> settings.harmonicExciter * 3.2f
+                                6 -> settings.transientClarity * 1.4f * intensity
+                                7 -> settings.transientClarity * 2.4f * intensity
+                                8 -> settings.harmonicExciter * 3.2f * intensity
+                                9 -> settings.harmonicExciter * 4.0f * intensity
                                 else -> 0f
-                            }
+                            }.coerceIn(-12f, 12f)
                             val postBand = DynamicsProcessing.EqBand(true, freqs[i], extra)
                             dp.setPostEqBandAllChannelsTo(i, postBand)
                         }
@@ -243,7 +245,7 @@ class SystemFxController {
                         // Peak Limiter
                         val limiter = DynamicsProcessing.Limiter(
                             true, true, 0,
-                            2f, 65f, 10f,
+                            2f, 60f, 10f,
                             settings.limiterCeilingDb.coerceIn(-3f, 0f),
                             0f
                         )
@@ -272,32 +274,33 @@ class SystemFxController {
             }
         }
 
-        // Apply BassBoost
+        // Apply BassBoost (v1.2 stronger tight bass)
         bundle.bass?.let { bass ->
             runCatching {
-                bass.enabled = active && settings.bassPunch > 0.05f
+                val bStrength = (settings.bassPunch * settings.masterIntensity * 820f).roundToInt().coerceIn(0, 1000)
+                bass.enabled = active && bStrength > 40
                 if (bass.strengthSupported) {
-                    bass.setStrength((settings.bassPunch * 650f).roundToInt().coerceIn(0, 1000).toShort())
+                    bass.setStrength(bStrength.toShort())
                 }
             }
         }
 
-        // Apply Virtualizer (Studio Surround)
+        // Apply Virtualizer (v1.2 wide studio surround)
         bundle.virtualizer?.let { virt ->
             runCatching {
-                val surroundNorm = ((settings.stereoWidth - 0.8f) / 1.2f * 0.7f +
-                    settings.roomReflections * 0.3f).coerceIn(0f, 1f)
+                val surroundNorm = (((settings.stereoWidth - 0.7f) / 1.3f * 0.72f +
+                    settings.roomReflections * 0.34f) * settings.masterIntensity).coerceIn(0f, 1f)
                 virt.enabled = active && surroundNorm > 0.05f
                 if (virt.strengthSupported) {
-                    virt.setStrength((surroundNorm * 900f).roundToInt().coerceIn(0, 1000).toShort())
+                    virt.setStrength((surroundNorm * 1000f).roundToInt().coerceIn(0, 1000).toShort())
                 }
             }
         }
 
-        // Apply LoudnessEnhancer (Micro-detail makeup lift on legacy devices)
+        // Apply LoudnessEnhancer (v1.2 micro-detail makeup lift on legacy devices)
         bundle.loudness?.let { loud ->
             runCatching {
-                val targetMb = (settings.revealDetail * 350f).roundToInt().coerceIn(0, 600)
+                val targetMb = (settings.revealDetail * settings.masterIntensity * 520f).roundToInt().coerceIn(0, 850)
                 loud.enabled = active && targetMb > 10
                 loud.setTargetGain(targetMb)
             }

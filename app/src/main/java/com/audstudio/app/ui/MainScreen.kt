@@ -7,20 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.SettingsInputComponent
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.HorizontalDivider
@@ -39,12 +37,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.audstudio.app.AudStudioApp
+import com.audstudio.app.audio.StreamingMediaListener
 import com.audstudio.app.ui.screens.EqualizerScreen
+import com.audstudio.app.ui.screens.LibraryScreen
 import com.audstudio.app.ui.screens.ModesScreen
 import com.audstudio.app.ui.screens.StudioScreen
 import com.audstudio.app.ui.screens.SystemScreen
@@ -53,6 +54,7 @@ import kotlinx.coroutines.delay
 
 private enum class AudTab(val label: String, val icon: ImageVector) {
     STUDIO("STUDIO", Icons.Rounded.GraphicEq),
+    LIBRARY("SONGS", Icons.Rounded.LibraryMusic),
     EQ("EQ", Icons.Rounded.Equalizer),
     MODES("MODES", Icons.Rounded.Tune),
     SYSTEM("SYSTEM", Icons.Rounded.SettingsInputComponent)
@@ -61,16 +63,22 @@ private enum class AudTab(val label: String, val icon: ImageVector) {
 @Composable
 fun MainScreen(
     app: AudStudioApp,
+    hasAudioPermission: Boolean,
+    onRequestAudioPermission: () -> Unit,
     onPickSong: () -> Unit
 ) {
+    val context = LocalContext.current
     val settings by app.settingsFlow.collectAsState()
     val customPresets by app.customPresetsFlow.collectAsState()
+    val librarySongs by app.libraryFlow.collectAsState()
+    val currentSongId by app.currentSongIdFlow.collectAsState()
+    val streamingInfo by app.streamingFlow.collectAsState()
     val tick by app.telemetryTick.collectAsState()
+
     var activeTab by remember { mutableIntStateOf(0) }
     var telemetry by remember { mutableStateOf(app.snapshotTelemetry()) }
     var sessions by remember { mutableStateOf(app.systemFx.getSessionsSnapshot()) }
 
-    // Smooth ~25 FPS live telemetry refresh while playing, light refresh when idle
     LaunchedEffect(Unit) {
         while (true) {
             telemetry = app.snapshotTelemetry()
@@ -104,7 +112,6 @@ fun MainScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Crisp inline geometric monogram mark
                         Box(
                             modifier = Modifier
                                 .size(28.dp)
@@ -130,7 +137,7 @@ fun MainScreen(
                                 color = AudColors.PureWhite
                             )
                             Text(
-                                text = if (settings.masterEnabled) "STUDIO DSP · ${app.activeModeLabel()}" else "BYPASSED · FLAT",
+                                text = if (settings.masterEnabled) "V1.2 DSP · ${app.activeModeLabel()}" else "BYPASSED · FLAT",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 letterSpacing = 1.sp,
@@ -139,7 +146,6 @@ fun MainScreen(
                         }
                     }
 
-                    // Quick master A/B pill in header
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
@@ -186,7 +192,7 @@ fun MainScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     AudTab.entries.forEachIndexed { idx, tab ->
@@ -210,9 +216,9 @@ fun MainScreen(
                             Text(
                                 text = tab.label,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
+                                fontSize = 8.5.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.9.sp,
+                                letterSpacing = 0.6.sp,
                                 color = if (selected) AudColors.VoidBlack else AudColors.TextMuted
                             )
                         }
@@ -240,9 +246,32 @@ fun MainScreen(
                     },
                     onPickSong = onPickSong,
                     onSeek = { app.player.seekTo(it) },
-                    onOpenSystemTab = { activeTab = 3 }
+                    onOpenSystemTab = { activeTab = 4 }
                 )
-                1 -> EqualizerScreen(
+                1 -> LibraryScreen(
+                    songs = librarySongs,
+                    currentSongId = currentSongId,
+                    isPlaying = telemetry.isPlaying,
+                    hasAudioPermission = hasAudioPermission,
+                    streaming = streamingInfo,
+                    onRequestAudioPermission = onRequestAudioPermission,
+                    onRefreshLibrary = app::refreshLibrary,
+                    onPlaySong = { song ->
+                        app.playLocalSong(song)
+                        activeTab = 0
+                    },
+                    onPickFile = onPickSong,
+                    onEnableStreamingAccess = {
+                        StreamingMediaListener.openNotificationListenerSettings(context)
+                    },
+                    onStreamPlayPause = { StreamingMediaListener.togglePlayPause() },
+                    onStreamNext = { StreamingMediaListener.skipNext() },
+                    onStreamPrev = { StreamingMediaListener.skipPrevious() },
+                    onOpenStreamingApp = { pkg ->
+                        StreamingMediaListener.openStreamingApp(context, pkg)
+                    }
+                )
+                2 -> EqualizerScreen(
                     settings = settings,
                     customPresets = customPresets,
                     onEqBandChange = app::updateEqBand,
@@ -252,12 +281,12 @@ fun MainScreen(
                     onApplyPreset = app::applyCustomPreset,
                     onDeletePreset = app::deleteCustomPreset
                 )
-                2 -> ModesScreen(
+                3 -> ModesScreen(
                     settings = settings,
                     onApplyMode = app::applyMode,
                     onUpdateSettings = app::updateSettings
                 )
-                3 -> SystemScreen(
+                4 -> SystemScreen(
                     settings = settings,
                     telemetry = telemetry,
                     sessions = sessions,

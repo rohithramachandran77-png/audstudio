@@ -46,11 +46,11 @@ fun ModesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionLabel(
-            title = "Engineered Listening Modes",
-            trailing = "${StudioPresets.STUDIO_MODES.size} PRESETS"
+            title = "Engineered Listening Modes · V1.2",
+            trailing = "${StudioPresets.STUDIO_MODES.size} HIGH-SPEC"
         )
 
-        // 2-column grid of crisp black & white mode cards
+        // 2-column grid of crisp black & white mode cards with V1.2 specs
         val chunked = StudioPresets.STUDIO_MODES.chunked(2)
         chunked.forEach { rowModes ->
             Row(
@@ -71,7 +71,7 @@ fun ModesScreen(
                             )
                             .clickable { onApplyMode(mode) }
                             .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -79,12 +79,12 @@ fun ModesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = mode.category,
+                                text = mode.specTier,
                                 fontFamily = FontFamily.Monospace,
-                                fontSize = 9.sp,
+                                fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = if (selected) AudColors.VoidBlack.copy(alpha = 0.65f) else AudColors.TextMuted
+                                letterSpacing = 0.9.sp,
+                                color = if (selected) AudColors.VoidBlack.copy(alpha = 0.72f) else AudColors.TextSecondary
                             )
                             if (selected) {
                                 Text(
@@ -108,10 +108,17 @@ fun ModesScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "DTL ${(mode.revealDetail * 100).roundToInt()} · W ${(mode.stereoWidth * 100).roundToInt()}%",
+                            text = mode.detailGainLabel,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            color = if (selected) AudColors.VoidBlack.copy(alpha = 0.75f) else AudColors.TextSecondary
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selected) AudColors.VoidBlack.copy(alpha = 0.85f) else AudColors.PureWhite
+                        )
+                        Text(
+                            text = mode.stageSpec,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 8.sp,
+                            color = if (selected) AudColors.VoidBlack.copy(alpha = 0.65f) else AudColors.TextMuted
                         )
                     }
                 }
@@ -122,8 +129,20 @@ fun ModesScreen(
         // Deep Mastering DSP Rack
         StudioCard {
             SectionLabel(
-                title = "Mastering Rack · Micro-Detail",
+                title = "Mastering Rack · V1.2 Boost",
                 trailing = "FINE TUNE"
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            PrecisionSlider(
+                title = "Master Mode Intensity",
+                subtitle = "Global multiplier for EQ, detail lift, air, bass & stereo width",
+                valueText = "${(settings.masterIntensity * 100).roundToInt()}%",
+                value = settings.masterIntensity,
+                valueRange = 0.5f..1.5f,
+                onValueChange = {
+                    onUpdateSettings(settings.copy(masterIntensity = it))
+                }
             )
             Spacer(modifier = Modifier.height(14.dp))
 
@@ -151,7 +170,7 @@ fun ModesScreen(
 
             PrecisionSlider(
                 title = "Aural Harmonic Exciter",
-                subtitle = "Generates upper overtones above 3.2 kHz for effortless air",
+                subtitle = "Generates upper overtones above 2.8 kHz for effortless air",
                 valueText = "${(settings.harmonicExciter * 100).roundToInt()}%",
                 value = settings.harmonicExciter,
                 onValueChange = {
@@ -180,10 +199,10 @@ fun ModesScreen(
 
             PrecisionSlider(
                 title = "Mid / Side Width",
-                subtitle = "Expands stereo soundstage outside your head",
+                subtitle = "Mono-bass-safe expansion outside your head (up to 220%)",
                 valueText = "${(settings.stereoWidth * 100).roundToInt()}%",
                 value = settings.stereoWidth,
-                valueRange = 0.5f..2.0f,
+                valueRange = 0.5f..2.2f,
                 onValueChange = {
                     onUpdateSettings(settings.copy(activeModeId = "custom", stereoWidth = it))
                 }

@@ -3,22 +3,33 @@ package com.audstudio.app
 import android.app.Application
 import android.net.Uri
 import com.audstudio.app.audio.AudStudioService
+import com.audstudio.app.audio.StreamingMediaListener
 import com.audstudio.app.audio.StudioPlayerEngine
 import com.audstudio.app.audio.SystemFxController
+import com.audstudio.app.data.LocalLibraryRepository
 import com.audstudio.app.data.SettingsStore
 import com.audstudio.app.model.CustomPreset
 import com.audstudio.app.model.DspSettings
 import com.audstudio.app.model.EngineTelemetry
+import com.audstudio.app.model.LocalSong
 import com.audstudio.app.model.StudioMode
 import com.audstudio.app.model.StudioPresets
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 class AudStudioApp : Application() {
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     lateinit var store: SettingsStore
+        private set
+    lateinit var libraryRepo: LocalLibraryRepository
         private set
     lateinit var systemFx: SystemFxController
         private set
@@ -31,12 +42,21 @@ class AudStudioApp : Application() {
     private val _customPresetsFlow = MutableStateFlow<List<CustomPreset>>(emptyList())
     val customPresetsFlow: StateFlow<List<CustomPreset>> = _customPresetsFlow.asStateFlow()
 
+    private val _libraryFlow = MutableStateFlow<List<LocalSong>>(emptyList())
+    val libraryFlow: StateFlow<List<LocalSong>> = _libraryFlow.asStateFlow()
+
+    private val _currentSongIdFlow = MutableStateFlow<Long?>(null)
+    val currentSongIdFlow: StateFlow<Long?> = _currentSongIdFlow.asStateFlow()
+
     private val _telemetryTick = MutableStateFlow(0L)
     val telemetryTick: StateFlow<Long> = _telemetryTick.asStateFlow()
+
+    val streamingFlow = StreamingMediaListener.streamingFlow
 
     override fun onCreate() {
         super.onCreate()
         store = SettingsStore(this)
+        libraryRepo = LocalLibraryRepository(this)
         systemFx = SystemFxController()
         player = StudioPlayerEngine(this) { notifyStateChanged() }
 
@@ -45,6 +65,37 @@ class AudStudioApp : Application() {
         _customPresetsFlow.value = store.loadCustomPresets()
         player.updateSettings(saved)
         systemFx.applySettings(saved)
+        StreamingMediaListener.updateAccessFlag(this)
+    }
+
+    fun refreshLibrary() {
+        appScope.launch {
+            val songs = libraryRepo.loadAllSongs()
+            _libraryFlow.value = songs
+        }
+    }
+
+    fun playLocalSong(song: LocalSong) {
+        _currentSongIdFlow.value = song.id
+        runCatching { AudStudioService.ensureStarted(this) }
+        player.loadAndPlayUri(Uri.parse(song.contentUri))
+        notifyStateChanged()
+    }
+
+    fun playNextSong() {
+        val list = _libraryFlow.value
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == _currentSongIdFlow.value }
+        val nextIdx = if (curIdx < 0) 0 else (curIdx + 1) % list.size
+        playLocalSong(list[nextIdx])
+    }
+
+    fun playPreviousSong() {
+        val list = _libraryFlow.value
+        if (list.isEmpty()) return
+        val curIdx = list.indexOfFirst { it.id == _currentSongIdFlow.value }
+        val prevIdx = if (curIdx <= 0) list.lastIndex else curIdx - 1
+        playLocalSong(list[prevIdx])
     }
 
     fun updateSettings(newSettings: DspSettings) {
@@ -109,7 +160,8 @@ class AudStudioApp : Application() {
             roomReflections = s.roomReflections,
             crossfeed = s.crossfeed,
             bassPunch = s.bassPunch,
-            preAmpDb = s.preAmpDb
+            preAmpDb = s.preAmpDb,
+            masterIntensity = s.masterIntensity
         )
         val updated = listOf(preset) + _customPresetsFlow.value
         _customPresetsFlow.value = updated
@@ -130,7 +182,8 @@ class AudStudioApp : Application() {
                 roomReflections = preset.roomReflections,
                 crossfeed = preset.crossfeed,
                 bassPunch = preset.bassPunch,
-                preAmpDb = preset.preAmpDb
+                preAmpDb = preset.preAmpDb,
+                masterIntensity = preset.masterIntensity
             )
         )
     }
@@ -142,12 +195,14 @@ class AudStudioApp : Application() {
     }
 
     fun startDemoPlayback() {
+        _currentSongIdFlow.value = null
         runCatching { AudStudioService.ensureStarted(this) }
         player.playDemo()
         notifyStateChanged()
     }
 
     fun playAudioUri(uri: Uri) {
+        _currentSongIdFlow.value = null
         runCatching { AudStudioService.ensureStarted(this) }
         player.loadAndPlayUri(uri)
         notifyStateChanged()

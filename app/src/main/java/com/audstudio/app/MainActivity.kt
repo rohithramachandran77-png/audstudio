@@ -12,11 +12,17 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.audstudio.app.audio.StreamingMediaListener
 import com.audstudio.app.ui.MainScreen
 import com.audstudio.app.ui.theme.AudStudioTheme
 
 class MainActivity : ComponentActivity() {
+
+    private var hasAudioPermission by mutableStateOf(false)
 
     private val pickAudioLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -28,6 +34,15 @@ class MainActivity : ComponentActivity() {
                 )
             }
             (application as AudStudioApp).playAudioUri(uri)
+        }
+    }
+
+    private val audioPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        hasAudioPermission = granted
+        if (granted) {
+            (application as AudStudioApp).refreshLibrary()
         }
     }
 
@@ -43,6 +58,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#050505"))
         )
 
+        hasAudioPermission = checkAudioPermission()
+        if (hasAudioPermission) {
+            (application as AudStudioApp).refreshLibrary()
+        }
         requestNotificationsIfNeeded()
         handleIncomingAudioIntent(intent)
 
@@ -50,12 +69,25 @@ class MainActivity : ComponentActivity() {
             AudStudioTheme {
                 MainScreen(
                     app = application as AudStudioApp,
+                    hasAudioPermission = hasAudioPermission,
+                    onRequestAudioPermission = {
+                        audioPermLauncher.launch(requiredAudioPermission())
+                    },
                     onPickSong = {
                         pickAudioLauncher.launch(arrayOf("audio/*"))
                     }
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hasAudioPermission = checkAudioPermission()
+        if (hasAudioPermission) {
+            (application as AudStudioApp).refreshLibrary()
+        }
+        StreamingMediaListener.updateAccessFlag(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -68,6 +100,17 @@ class MainActivity : ComponentActivity() {
             (application as AudStudioApp).playAudioUri(intent.data!!)
         }
     }
+
+    private fun requiredAudioPermission(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Manifest.permission.READ_MEDIA_AUDIO
+        } else {
+            Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+
+    private fun checkAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, requiredAudioPermission()) ==
+            PackageManager.PERMISSION_GRANTED
 
     private fun requestNotificationsIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

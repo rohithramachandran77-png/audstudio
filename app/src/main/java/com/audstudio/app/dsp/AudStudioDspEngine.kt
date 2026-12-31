@@ -10,25 +10,27 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * High-precision real-time stereo DSP engine engineered to reveal subtle,
- * masked instrument layers and create a natural studio soundstage on earbuds.
+ * High-precision real-time stereo DSP engine (v1.2 upgraded specs).
+ * Engineered to reveal subtle masked instrument layers and deliver
+ * an expansive, clean studio soundstage on mid-range earbuds & AirPods.
  *
  * Processing chain per stereo frame:
  *   1. Auto-Headroom Pre-Amp
  *   2. Sub-Bass Harmonic Punch (tiny-driver bass extension)
- *   3. 10-Band RBJ Biquad EQ (Mode EQ + Earbud Profile Correction)
- *   4. Mid/Side Matrix + Side-Channel Hidden Instrument Boost + Stereo Width
- *   5. Upward Micro-Detail Parallel Compressor (lifts quiet reverb & background notes)
+ *   3. 10-Band RBJ Biquad EQ (Mode EQ * Intensity + Earbud Profile)
+ *   4. Mono-Bass-Safe Mid/Side Matrix + Side-Channel Hidden Instrument Boost + Stereo Width (up to 220%)
+ *   5. Upward Micro-Detail Parallel Compressor (stronger v1.2 quiet-detail lift)
  *   6. Transient Clarity Shaper (fast vs slow envelope pluck emphasis)
- *   7. High-Frequency Aural Harmonic Exciter (3.2 kHz+ overtone sparkle)
- *   8. Acoustic Nearfield Crossfeed + Studio Early Reflections (room depth)
- *   9. Peak-Safe Soft Limiter (zero digital clipping)
+ *   7. High-Frequency Aural Harmonic Exciter (2.8 kHz+ overtone sparkle)
+ *   8. Acoustic Nearfield Crossfeed + 4-Tap Studio Early Reflections
+ *   9. Peak-Safe Analog Soft Limiter (zero digital clipping)
  */
 class AudStudioDspEngine(
     @Volatile var sampleRate: Float = 48000f
 ) {
     private val eqFilters = Array(10) { BiquadFilter() }
     private val bassLpf = BiquadFilter()
+    private val sideBassHpf = BiquadFilter()
     private val exciterHpf = BiquadFilter()
     private val detailHpf = BiquadFilter()
     private val crossfeedLpf = BiquadFilter()
@@ -39,7 +41,7 @@ class AudStudioDspEngine(
     private var fftWriteIdx = 0
     val spectrumBands = FloatArray(32)
 
-    // Delay lines for crossfeed (~0.32 ms ITD) and 4-tap early reflections (up to 60 ms @ 48 kHz)
+    // Delay lines for crossfeed (~0.34 ms ITD) and 4-tap early reflections (up to ~85 ms @ 48 kHz)
     private val maxDelay = 4096
     private val delayL = FloatArray(maxDelay)
     private val delayR = FloatArray(maxDelay)
@@ -62,11 +64,11 @@ class AudStudioDspEngine(
     // Cached parameters updated safely when settings change
     @Volatile private var currentSettings = DspSettings()
     @Volatile private var preAmpLinear = 1f
-    @Volatile private var ceilingLinear = 0.944f
-    @Volatile private var tap1 = 528
-    @Volatile private var tap2 = 816
-    @Volatile private var tap3 = 1152
-    @Volatile private var tap4 = 1584
+    @Volatile private var ceilingLinear = 0.966f
+    @Volatile private var tap1 = 560
+    @Volatile private var tap2 = 880
+    @Volatile private var tap3 = 1280
+    @Volatile private var tap4 = 1792
     @Volatile private var crossTap = 16
 
     init {
@@ -86,22 +88,24 @@ class AudStudioDspEngine(
             when (i) {
                 0 -> eqFilters[i].configureLowShelf(sr, freqs[i], g, 0.85f)
                 9 -> eqFilters[i].configureHighShelf(sr, freqs[i], g, 0.85f)
-                else -> eqFilters[i].configurePeaking(sr, freqs[i], g, 1.35f)
+                else -> eqFilters[i].configurePeaking(sr, freqs[i], g, 1.32f)
             }
         }
 
-        if (srChanged || tap1 == 528) {
-            bassLpf.configureLowPass(sr, 115f, 0.707f)
-            exciterHpf.configureHighPass(sr, 3200f, 0.707f)
-            detailHpf.configureHighPass(sr, 1100f, 0.65f)
-            crossfeedLpf.configureLowPass(sr, 720f, 0.707f)
-            reflectionLpf.configureLowPass(sr, 4800f, 0.707f)
+        if (srChanged || tap1 == 560) {
+            bassLpf.configureLowPass(sr, 120f, 0.707f)
+            // Keep sub-bass tight & centered while wide instruments soar cleanly in stereo
+            sideBassHpf.configureHighPass(sr, 115f, 0.707f)
+            exciterHpf.configureHighPass(sr, 2800f, 0.707f)
+            detailHpf.configureHighPass(sr, 950f, 0.65f)
+            crossfeedLpf.configureLowPass(sr, 760f, 0.707f)
+            reflectionLpf.configureLowPass(sr, 5400f, 0.707f)
 
-            tap1 = ((sr * 0.0113f).toInt()).coerceIn(64, maxDelay - 1)
-            tap2 = ((sr * 0.0179f).toInt()).coerceIn(64, maxDelay - 1)
-            tap3 = ((sr * 0.0257f).toInt()).coerceIn(64, maxDelay - 1)
-            tap4 = ((sr * 0.0341f).toInt()).coerceIn(64, maxDelay - 1)
-            crossTap = ((sr * 0.00032f).toInt()).coerceIn(2, 128)
+            tap1 = ((sr * 0.0117f).toInt()).coerceIn(64, maxDelay - 1)
+            tap2 = ((sr * 0.0185f).toInt()).coerceIn(64, maxDelay - 1)
+            tap3 = ((sr * 0.0271f).toInt()).coerceIn(64, maxDelay - 1)
+            tap4 = ((sr * 0.0373f).toInt()).coerceIn(64, maxDelay - 1)
+            crossTap = ((sr * 0.00034f).toInt()).coerceIn(2, 128)
         }
 
         val effPreDb = StudioPresets.effectivePreAmpDb(settings)
@@ -112,6 +116,7 @@ class AudStudioDspEngine(
     fun resetState() {
         eqFilters.forEach { it.reset() }
         bassLpf.reset()
+        sideBassHpf.reset()
         exciterHpf.reset()
         detailHpf.reset()
         crossfeedLpf.reset()
@@ -135,27 +140,28 @@ class AudStudioDspEngine(
         val s = currentSettings
         val bypassed = !s.masterEnabled
         val sr = sampleRate
+        val intensity = s.masterIntensity.coerceIn(0.5f, 1.5f)
 
         val pre = preAmpLinear
         val ceil = ceilingLinear
         val invCeil = 1f / ceil.coerceAtLeast(0.1f)
-        val bassAmount = s.bassPunch
-        val reveal = s.revealDetail
-        val exciter = s.harmonicExciter
-        val transient = s.transientClarity
-        val sideBoost = s.sideDetailBoost
-        val width = s.stereoWidth
-        val room = s.roomReflections
-        val cross = s.crossfeed
+        val bassAmount = (s.bassPunch * intensity).coerceIn(0f, 1.35f)
+        val reveal = (s.revealDetail * intensity).coerceIn(0f, 1.40f)
+        val exciter = (s.harmonicExciter * intensity).coerceIn(0f, 1.35f)
+        val transient = (s.transientClarity * intensity).coerceIn(0f, 1.35f)
+        val sideBoost = (s.sideDetailBoost * intensity).coerceIn(0f, 1.35f)
+        val width = (1f + (s.stereoWidth - 1f) * intensity).coerceIn(0.5f, 2.35f)
+        val room = (s.roomReflections * intensity).coerceIn(0f, 1.25f)
+        val cross = (s.crossfeed * (0.7f + 0.3f * intensity)).coerceIn(0f, 1.0f)
 
         // Envelope coefficients
-        val atkFast = exp(-1f / (sr * 0.0022f))
-        val relFast = exp(-1f / (sr * 0.035f))
+        val atkFast = exp(-1f / (sr * 0.0020f))
+        val relFast = exp(-1f / (sr * 0.032f))
         val atkSlow = exp(-1f / (sr * 0.024f))
-        val relSlow = exp(-1f / (sr * 0.190f))
-        val atkDetail = exp(-1f / (sr * 0.008f))
-        val relDetail = exp(-1f / (sr * 0.110f))
-        val limRel = exp(-1f / (sr * 0.085f))
+        val relSlow = exp(-1f / (sr * 0.185f))
+        val atkDetail = exp(-1f / (sr * 0.007f))
+        val relDetail = exp(-1f / (sr * 0.105f))
+        val limRel = exp(-1f / (sr * 0.080f))
 
         var pkL = 0f
         var pkR = 0f
@@ -180,32 +186,35 @@ class AudStudioDspEngine(
                 l *= pre
                 r *= pre
 
-                // 2. Tight Sub-Bass Harmonic Punch (adds audible 2nd/3rd harmonics for tiny earbuds)
+                // 2. Tight Sub-Bass Harmonic Punch (audible deep harmonics on small earbuds)
                 if (bassAmount > 0.01f) {
                     val subL = bassLpf.processLeft(l)
                     val subR = bassLpf.processRight(r)
-                    val harmL = tanh((subL * 2.4f).toDouble()).toFloat() * 0.52f
-                    val harmR = tanh((subR * 2.4f).toDouble()).toFloat() * 0.52f
-                    val k = bassAmount * 0.65f
+                    val harmL = tanh((subL * 2.75f).toDouble()).toFloat() * 0.58f
+                    val harmR = tanh((subR * 2.75f).toDouble()).toFloat() * 0.58f
+                    val k = bassAmount * 0.72f
                     l += harmL * k
                     r += harmR * k
                 }
 
-                // 3. 10-Band Precision EQ (Mode + Earbud Compensation)
+                // 3. 10-Band Precision EQ (Mode EQ * Intensity + Earbud Compensation)
                 for (b in 0 until 10) {
                     l = eqFilters[b].processLeft(l)
                     r = eqFilters[b].processRight(r)
                 }
 
-                // 4. Mid / Side Matrix + Hidden Side-Instrument Reveal + Stereo Width
+                // 4. Mono-Bass-Safe Mid / Side Matrix + Hidden Side-Instrument Reveal + Stereo Width
                 val mid = (l + r) * 0.5f
-                var side = (l - r) * 0.5f
-                val sideScale = width + sideBoost * 0.45f
-                side *= sideScale
-                l = mid + side
-                r = mid - side
+                val rawSide = (l - r) * 0.5f
+                val hiSide = sideBassHpf.processLeft(rawSide)
+                val lowSide = rawSide - hiSide
+                val sideScale = width + sideBoost * 0.62f
+                // Keep sub-bass anchored while upper instruments expand wide across the stage
+                val shapedSide = lowSide * 0.85f + hiSide * sideScale
+                l = mid + shapedSide
+                r = mid - shapedSide
 
-                // 5. Upward Micro-Detail Parallel Compressor (reveals quiet background layers)
+                // 5. Upward Micro-Detail Parallel Compressor (v1.2 boosted quiet instrument reveal)
                 val absLevel = maxOf(abs(l), abs(r))
                 envDetail = if (absLevel > envDetail) {
                     envDetail * atkDetail + absLevel * (1f - atkDetail)
@@ -213,23 +222,22 @@ class AudStudioDspEngine(
                     envDetail * relDetail + absLevel * (1f - relDetail)
                 }
                 if (reveal > 0.01f) {
-                    // Upward lift strongest between -48 dBFS and -16 dBFS (quiet instrument zone)
                     val detL = detailHpf.processLeft(l)
                     val detR = detailHpf.processRight(r)
                     val quietZone = when {
-                        envDetail < 0.004f -> 0f // avoid lifting pure noise floor
-                        envDetail < 0.18f -> {
-                            val norm = (0.18f - envDetail) / 0.176f
+                        envDetail < 0.003f -> 0f // avoid boosting pure silence/noise floor
+                        envDetail < 0.22f -> {
+                            val norm = (0.22f - envDetail) / 0.217f
                             norm * norm
                         }
                         else -> 0f
                     }
-                    val liftGain = reveal * (0.28f + quietZone * 1.45f)
+                    val liftGain = reveal * (0.34f + quietZone * 1.95f)
                     l += detL * liftGain
                     r += detR * liftGain
                 }
 
-                // 6. Transient Clarity Shaper (brings out pluck/percussion attacks)
+                // 6. Transient Clarity Shaper (v1.2 crisp pluck/percussion attack)
                 envFast = if (absLevel > envFast) {
                     envFast * atkFast + absLevel * (1f - atkFast)
                 } else {
@@ -241,20 +249,20 @@ class AudStudioDspEngine(
                     envSlow * relSlow + absLevel * (1f - relSlow)
                 }
                 if (transient > 0.01f) {
-                    val delta = (envFast - envSlow).coerceIn(0f, 0.25f)
-                    val tGain = 1f + delta * transient * 3.2f
+                    val delta = (envFast - envSlow).coerceIn(0f, 0.28f)
+                    val tGain = 1f + delta * transient * 4.2f
                     l *= tGain
                     r *= tGain
                 }
 
-                // 7. High-Frequency Aural Harmonic Exciter (synthesizes airy studio overtones)
+                // 7. High-Frequency Aural Harmonic Exciter (2.8 kHz+ rich studio sparkle)
                 if (exciter > 0.01f) {
                     val hiL = exciterHpf.processLeft(l)
                     val hiR = exciterHpf.processRight(r)
-                    val drive = 1.6f + exciter * 3.6f
-                    val exL = tanh((hiL * drive).toDouble()).toFloat() - hiL * 0.45f
-                    val exR = tanh((hiR * drive).toDouble()).toFloat() - hiR * 0.45f
-                    val blend = exciter * 0.34f
+                    val drive = 1.9f + exciter * 4.1f
+                    val exL = tanh((hiL * drive).toDouble()).toFloat() - hiL * 0.42f
+                    val exR = tanh((hiR * drive).toDouble()).toFloat() - hiR * 0.42f
+                    val blend = exciter * 0.42f
                     l += exL * blend
                     r += exR * blend
                 }
@@ -263,32 +271,32 @@ class AudStudioDspEngine(
                 delayL[dIdx] = l
                 delayR[dIdx] = r
 
-                // 8a. Nearfield Studio Crossfeed (removes harsh in-head L/R isolation)
+                // 8a. Nearfield Studio Crossfeed (eliminates harsh in-head L/R isolation)
                 if (cross > 0.01f) {
                     val cIdx = (dIdx - crossTap) and mask
                     val cfL = crossfeedLpf.processLeft(delayR[cIdx])
                     val cfR = crossfeedLpf.processRight(delayL[cIdx])
-                    val cfMix = cross * 0.22f
+                    val cfMix = cross * 0.24f
                     l = l * (1f - cfMix * 0.35f) + cfL * cfMix
                     r = r * (1f - cfMix * 0.35f) + cfR * cfMix
                 }
 
-                // 8b. Studio Early Reflections (subtle decorrelated room acoustic space)
+                // 8b. Studio Early Reflections (4-tap decorrelated acoustic room space)
                 if (room > 0.01f) {
                     val d1L = delayL[(dIdx - tap1) and mask]
                     val d2R = delayR[(dIdx - tap2) and mask]
                     val d3L = delayL[(dIdx - tap3) and mask]
                     val d4R = delayR[(dIdx - tap4) and mask]
-                    val refL = reflectionLpf.processLeft(d1L * 0.38f + d2R * 0.32f - d3L * 0.22f + d4R * 0.16f)
-                    val refR = reflectionLpf.processRight(d2R * 0.38f + d1L * 0.32f + d4R * 0.22f - d3L * 0.16f)
-                    val rMix = room * 0.24f
+                    val refL = reflectionLpf.processLeft(d1L * 0.40f + d2R * 0.34f - d3L * 0.24f + d4R * 0.18f)
+                    val refR = reflectionLpf.processRight(d2R * 0.40f + d1L * 0.34f + d4R * 0.24f - d3L * 0.18f)
+                    val rMix = room * 0.28f
                     l += refL * rMix
                     r += refR * rMix
                 }
 
                 dIdx = (dIdx + 1) and mask
 
-                // 9. Peak-Safe Soft Limiter (smooth saturation + envelope catch)
+                // 9. Peak-Safe Analog Soft Limiter (louder clean output, zero clipping)
                 val outPk = maxOf(abs(l), abs(r))
                 val targetGain = if (outPk > ceil) ceil / outPk else 1f
                 envLimiter = if (targetGain < envLimiter) {
@@ -298,8 +306,8 @@ class AudStudioDspEngine(
                 }
                 if (envLimiter < minLimGain) minLimGain = envLimiter
 
-                l = tanh((l * envLimiter * invCeil * 1.04f).toDouble()).toFloat() * ceil
-                r = tanh((r * envLimiter * invCeil * 1.04f).toDouble()).toFloat() * ceil
+                l = tanh((l * envLimiter * invCeil * 1.12f).toDouble()).toFloat() * ceil
+                r = tanh((r * envLimiter * invCeil * 1.12f).toDouble()).toFloat() * ceil
             } else {
                 // Keep delay buffer warm for click-free A/B bypass toggle
                 delayL[dIdx] = l

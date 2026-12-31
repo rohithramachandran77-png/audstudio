@@ -11,34 +11,44 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("audstudio_prefs", Context.MODE_PRIVATE)
 
     fun loadSettings(): DspSettings {
+        // Automatically migrate v1.0 preferences to upgraded v1.2 mode specs on first launch
+        val savedVer = prefs.getInt(KEY_SCHEMA_VERSION, 1)
+        if (savedVer < CURRENT_SCHEMA_VERSION) {
+            val upgraded = DspSettings()
+            saveSettings(upgraded)
+            return upgraded
+        }
+
         val raw = prefs.getString(KEY_SETTINGS, null) ?: return DspSettings()
         return try {
             val j = JSONObject(raw)
+            val defaults = DspSettings()
             val bands = mutableListOf<Float>()
             val arr = j.optJSONArray("eqBandsDb")
             if (arr != null && arr.length() == 10) {
                 for (i in 0 until 10) bands.add(arr.optDouble(i, 0.0).toFloat())
             } else {
-                bands.addAll(DspSettings().eqBandsDb)
+                bands.addAll(defaults.eqBandsDb)
             }
             DspSettings(
                 masterEnabled = j.optBoolean("masterEnabled", true),
                 systemFxEnabled = j.optBoolean("systemFxEnabled", true),
                 legacyGlobalMix = j.optBoolean("legacyGlobalMix", true),
-                activeModeId = j.optString("activeModeId", "hidden_detail"),
-                activeEarbudProfileId = j.optString("activeEarbudProfileId", "mid_range"),
-                preAmpDb = j.optDouble("preAmpDb", -2.5).toFloat(),
+                activeModeId = j.optString("activeModeId", defaults.activeModeId),
+                activeEarbudProfileId = j.optString("activeEarbudProfileId", defaults.activeEarbudProfileId),
+                preAmpDb = j.optDouble("preAmpDb", defaults.preAmpDb.toDouble()).toFloat(),
                 autoHeadroom = j.optBoolean("autoHeadroom", true),
+                masterIntensity = j.optDouble("masterIntensity", defaults.masterIntensity.toDouble()).toFloat(),
                 eqBandsDb = bands,
-                revealDetail = j.optDouble("revealDetail", 0.72).toFloat(),
-                harmonicExciter = j.optDouble("harmonicExciter", 0.56).toFloat(),
-                transientClarity = j.optDouble("transientClarity", 0.48).toFloat(),
-                sideDetailBoost = j.optDouble("sideDetailBoost", 0.62).toFloat(),
-                stereoWidth = j.optDouble("stereoWidth", 1.42).toFloat(),
-                roomReflections = j.optDouble("roomReflections", 0.34).toFloat(),
-                crossfeed = j.optDouble("crossfeed", 0.28).toFloat(),
-                bassPunch = j.optDouble("bassPunch", 0.28).toFloat(),
-                limiterCeilingDb = j.optDouble("limiterCeilingDb", -0.5).toFloat()
+                revealDetail = j.optDouble("revealDetail", defaults.revealDetail.toDouble()).toFloat(),
+                harmonicExciter = j.optDouble("harmonicExciter", defaults.harmonicExciter.toDouble()).toFloat(),
+                transientClarity = j.optDouble("transientClarity", defaults.transientClarity.toDouble()).toFloat(),
+                sideDetailBoost = j.optDouble("sideDetailBoost", defaults.sideDetailBoost.toDouble()).toFloat(),
+                stereoWidth = j.optDouble("stereoWidth", defaults.stereoWidth.toDouble()).toFloat(),
+                roomReflections = j.optDouble("roomReflections", defaults.roomReflections.toDouble()).toFloat(),
+                crossfeed = j.optDouble("crossfeed", defaults.crossfeed.toDouble()).toFloat(),
+                bassPunch = j.optDouble("bassPunch", defaults.bassPunch.toDouble()).toFloat(),
+                limiterCeilingDb = j.optDouble("limiterCeilingDb", defaults.limiterCeilingDb.toDouble()).toFloat()
             )
         } catch (_: Exception) {
             DspSettings()
@@ -56,6 +66,7 @@ class SettingsStore(context: Context) {
             put("activeEarbudProfileId", s.activeEarbudProfileId)
             put("preAmpDb", s.preAmpDb.toDouble())
             put("autoHeadroom", s.autoHeadroom)
+            put("masterIntensity", s.masterIntensity.toDouble())
             put("eqBandsDb", eqArr)
             put("revealDetail", s.revealDetail.toDouble())
             put("harmonicExciter", s.harmonicExciter.toDouble())
@@ -67,7 +78,10 @@ class SettingsStore(context: Context) {
             put("bassPunch", s.bassPunch.toDouble())
             put("limiterCeilingDb", s.limiterCeilingDb.toDouble())
         }
-        prefs.edit().putString(KEY_SETTINGS, j.toString()).apply()
+        prefs.edit()
+            .putInt(KEY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
+            .putString(KEY_SETTINGS, j.toString())
+            .apply()
     }
 
     fun loadCustomPresets(): List<CustomPreset> {
@@ -86,15 +100,16 @@ class SettingsStore(context: Context) {
                             id = j.optString("id", "preset_$i"),
                             name = j.optString("name", "Custom $i"),
                             eqBandsDb = bands,
-                            revealDetail = j.optDouble("revealDetail", 0.5).toFloat(),
-                            harmonicExciter = j.optDouble("harmonicExciter", 0.4).toFloat(),
-                            transientClarity = j.optDouble("transientClarity", 0.3).toFloat(),
-                            sideDetailBoost = j.optDouble("sideDetailBoost", 0.4).toFloat(),
-                            stereoWidth = j.optDouble("stereoWidth", 1.25).toFloat(),
-                            roomReflections = j.optDouble("roomReflections", 0.25).toFloat(),
-                            crossfeed = j.optDouble("crossfeed", 0.25).toFloat(),
-                            bassPunch = j.optDouble("bassPunch", 0.2).toFloat(),
-                            preAmpDb = j.optDouble("preAmpDb", -2.0).toFloat()
+                            revealDetail = j.optDouble("revealDetail", 0.72).toFloat(),
+                            harmonicExciter = j.optDouble("harmonicExciter", 0.62).toFloat(),
+                            transientClarity = j.optDouble("transientClarity", 0.56).toFloat(),
+                            sideDetailBoost = j.optDouble("sideDetailBoost", 0.68).toFloat(),
+                            stereoWidth = j.optDouble("stereoWidth", 1.50).toFloat(),
+                            roomReflections = j.optDouble("roomReflections", 0.42).toFloat(),
+                            crossfeed = j.optDouble("crossfeed", 0.34).toFloat(),
+                            bassPunch = j.optDouble("bassPunch", 0.38).toFloat(),
+                            preAmpDb = j.optDouble("preAmpDb", -3.0).toFloat(),
+                            masterIntensity = j.optDouble("masterIntensity", 1.15).toFloat()
                         )
                     )
                 }
@@ -122,12 +137,15 @@ class SettingsStore(context: Context) {
                 put("crossfeed", p.crossfeed.toDouble())
                 put("bassPunch", p.bassPunch.toDouble())
                 put("preAmpDb", p.preAmpDb.toDouble())
+                put("masterIntensity", p.masterIntensity.toDouble())
             })
         }
         prefs.edit().putString(KEY_PRESETS, arr.toString()).apply()
     }
 
     companion object {
+        private const val CURRENT_SCHEMA_VERSION = 2
+        private const val KEY_SCHEMA_VERSION = "settings_schema_version"
         private const val KEY_SETTINGS = "dsp_settings_v1"
         private const val KEY_PRESETS = "custom_presets_v1"
     }
