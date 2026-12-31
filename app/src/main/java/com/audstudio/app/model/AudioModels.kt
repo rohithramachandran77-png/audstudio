@@ -1,35 +1,40 @@
 package com.audstudio.app.model
 
 /**
- * Immutable snapshot of every audio parameter driving both the built-in
- * real-time floating-point DSP engine and the Android System FX engine.
- * Upgraded for v1.2 high-specification studio output.
+ * Immutable snapshot of every audio & lighting parameter driving both the
+ * built-in studio floating-point DSP engine and Android System FX engine.
+ * Rebuilt cleanly for v2.0.0: zero distortion, full punchy loudness,
+ * realistic Atmos-style 3D FDN spatial audio, and tone-reactive amp lighting.
  */
 data class DspSettings(
     val masterEnabled: Boolean = true,
     val systemFxEnabled: Boolean = true,
     val legacyGlobalMix: Boolean = true,
-    val activeModeId: String = "hidden_detail",
+    val atmosSpatialEnabled: Boolean = true,
+    val activeModeId: String = "atmos_cinema",
     val activeEarbudProfileId: String = "mid_range",
-    val preAmpDb: Float = -3.0f,
+    val activeLightThemeId: String = "atmos_neon",
+    val lightingEnabled: Boolean = true,
+    val preAmpDb: Float = 0.0f,
     val autoHeadroom: Boolean = true,
-    val masterIntensity: Float = 1.15f,    // 0.5x .. 1.5x global mode spec multiplier (v1.2)
-    /** 10-band EQ gains in dB: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz */
-    val eqBandsDb: List<Float> = listOf(2.5f, 1.8f, -1.5f, -3.5f, 0.5f, 1.8f, 3.5f, 4.5f, 5.5f, 6.5f),
+    val masterIntensity: Float = 1.0f,     // 0.5x .. 1.35x gentle musical multiplier
+    /** 10-band musical EQ gains in dB: 31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz */
+    val eqBandsDb: List<Float> = listOf(3.0f, 2.2f, -0.5f, -1.5f, 0.5f, 1.5f, 2.2f, 2.5f, 3.0f, 3.2f),
 
-    // Hidden Instrument Detail Engine (v1.2 boosted specs)
-    val revealDetail: Float = 0.92f,       // 0..1 upward micro-detail parallel lift
-    val harmonicExciter: Float = 0.78f,    // 0..1 HF aural exciter (2.8 kHz+ overtones)
-    val transientClarity: Float = 0.74f,   // 0..1 pluck / percussion attack emphasis
-    val sideDetailBoost: Float = 0.88f,    // 0..1 boosts subtle panned Side (L-R) elements
+    // Hidden Instrument Detail Engine (clean, zero-hiss studio tuning)
+    val revealDetail: Float = 0.55f,       // 0..1 gentle upward micro-detail lift
+    val harmonicExciter: Float = 0.42f,    // 0..1 silky 4.5 kHz+ console air sparkle
+    val transientClarity: Float = 0.40f,   // 0..1 crisp musical pluck/drum punch
+    val sideDetailBoost: Float = 0.55f,    // 0..1 lifts subtle stereo-panned instruments
 
-    // Studio Surround Field Engine (v1.2 boosted specs)
-    val stereoWidth: Float = 1.65f,        // 0.5 (narrow) .. 2.2 (ultra wide studio stage)
-    val roomReflections: Float = 0.48f,    // 0..1 studio early reflections
-    val crossfeed: Float = 0.34f,          // 0..1 nearfield monitor crossfeed
+    // Realistic 3D Atmos Spatial Engine
+    val atmosImmersion: Float = 0.68f,     // 0..1 360° FDN spatial height + room depth
+    val stereoWidth: Float = 1.48f,        // 0.6 (intimate) .. 1.95 (wide concert hall)
+    val roomReflections: Float = 0.44f,    // 0..1 silky damped hall tail
+    val crossfeed: Float = 0.36f,          // 0..1 binaural head-shadow ITD crossfeed
 
     // Dynamics & Protection
-    val bassPunch: Float = 0.42f,          // 0..1 tight sub-bass harmonic lift
+    val bassPunch: Float = 0.48f,          // 0..1 warm cinema sub-bass fullness
     val limiterCeilingDb: Float = -0.3f    // -3.0 .. 0.0 dBFS ceiling
 )
 
@@ -39,10 +44,11 @@ data class StudioMode(
     val shortLabel: String,
     val tagline: String,
     val category: String,
-    val specTier: String,                  // e.g. "V1.2 · PRO"
-    val stageSpec: String,                 // e.g. "165% WIDE · 4-TAP ROOM"
-    val detailGainLabel: String,           // e.g. "+9.2 dB MICRO"
+    val specTier: String,
+    val stageSpec: String,
+    val detailGainLabel: String,
     val eqBandsDb: List<Float>,
+    val atmosImmersion: Float,
     val revealDetail: Float,
     val harmonicExciter: Float,
     val transientClarity: Float,
@@ -54,11 +60,19 @@ data class StudioMode(
     val preAmpDb: Float
 )
 
+data class LightTheme(
+    val id: String,
+    val name: String,
+    val bassHex: Long,
+    val midHex: Long,
+    val highHex: Long,
+    val accentHex: Long
+)
+
 data class EarbudProfile(
     val id: String,
     val name: String,
     val subtitle: String,
-    /** Corrective 10-band offset in dB layered cleanly beneath the user's mode/EQ */
     val correctionDb: List<Float>
 )
 
@@ -75,7 +89,8 @@ data class CustomPreset(
     val crossfeed: Float,
     val bassPunch: Float,
     val preAmpDb: Float,
-    val masterIntensity: Float = 1.15f
+    val masterIntensity: Float = 1.0f,
+    val atmosImmersion: Float = 0.68f
 )
 
 data class AudioSessionInfo(
@@ -91,6 +106,10 @@ data class EngineTelemetry(
     val peakLeft: Float = 0f,
     val peakRight: Float = 0f,
     val rmsDb: Float = -60f,
+    val bassEnergy: Float = 0f,            // 0..1 live sub/bass tone energy for amp lights
+    val midEnergy: Float = 0f,             // 0..1 live vocal/instrument energy for amp lights
+    val highEnergy: Float = 0f,            // 0..1 live air/hi-hat energy for amp lights
+    val atmosPhase: Float = 0f,            // 0..1 smooth orbital sound-lighting phase
     val stereoCorrelation: Float = 0.5f,
     val sideEnergy: Float = 0f,
     val gainReductionDb: Float = 0f,
@@ -99,7 +118,7 @@ data class EngineTelemetry(
     val durationMs: Long = 0L,
     val sampleRateHz: Int = 48000,
     val trackTitle: String = "Studio Reference Track",
-    val trackSubtitle: String = "Built-in PCM · Layered Micro-Detail Demo",
+    val trackSubtitle: String = "Built-in PCM · Atmos Spatial Demo",
     val isDemoTrack: Boolean = true,
     val systemFxStatus: String = "STANDBY",
     val systemFxBackend: String = "NONE",
@@ -128,4 +147,3 @@ data class StreamingTrackInfo(
     val positionMs: Long = 0L,
     val hasListenerAccess: Boolean = false
 )
-

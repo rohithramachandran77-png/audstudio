@@ -11,238 +11,292 @@ object StudioPresets {
     )
 
     /**
-     * Engineered correction curves for real-world consumer earphones (v1.2).
-     * Stronger mid-bass unmasking and extended Bluetooth air restoration.
+     * Tone-reactive amplifier sound lighting themes.
+     * Colors respond smoothly to live Bass, Mid/Vocal, and High/Air energy.
+     */
+    val LIGHT_THEMES = listOf(
+        LightTheme(
+            id = "atmos_neon",
+            name = "ATMOS",
+            bassHex = 0xFFFF2E63,   // Deep neon magenta-red on bass hits
+            midHex = 0xFF7B61FF,    // Rich spatial violet on vocals/chords
+            highHex = 0xFF00F0FF,   // Crisp electric cyan on hi-hats/air
+            accentHex = 0xFF00F0FF
+        ),
+        LightTheme(
+            id = "amp_warm",
+            name = "AMP TUBE",
+            bassHex = 0xFFFF3D00,   // Warm red-orange tube glow
+            midHex = 0xFFFF9100,    // Classic amplifier amber
+            highHex = 0xFFFFE57F,   // Soft filament gold
+            accentHex = 0xFFFFAB40
+        ),
+        LightTheme(
+            id = "aurora",
+            name = "AURORA",
+            bassHex = 0xFF00BFA5,   // Deep teal sub glow
+            midHex = 0xFF00E676,    // Vivid emerald mids
+            highHex = 0xFF536DFE,   // Cool indigo sparkle
+            accentHex = 0xFF00E676
+        ),
+        LightTheme(
+            id = "spectrum",
+            name = "SPECTRUM",
+            bassHex = 0xFFFF1744,   // Crimson bass
+            midHex = 0xFFFFEA00,    // Electric gold mids
+            highHex = 0xFF00E5FF,   // Aqua highs
+            accentHex = 0xFFFFEA00
+        ),
+        LightTheme(
+            id = "mono",
+            name = "MONO",
+            bassHex = 0xFFCCCCCC,   // Pure classic white/silver monochrome
+            midHex = 0xFFFFFFFF,
+            highHex = 0xFFFFFFFF,
+            accentHex = 0xFFFFFFFF
+        )
+    )
+
+    /**
+     * Gentle, musical headphone correction curves (never harsh or screechy).
      */
     val EARBUD_PROFILES = listOf(
         EarbudProfile(
             id = "mid_range",
             name = "Mid-Range Earbuds",
-            subtitle = "Unmasks mud · opens studio air & micro-detail",
-            correctionDb = listOf(1.0f, 0.5f, -1.8f, -3.0f, -0.5f, 0.8f, 2.0f, 2.8f, 3.2f, 3.8f)
+            subtitle = "Cleans mud · opens smooth vocals & air",
+            correctionDb = listOf(1.2f, 0.8f, -0.8f, -1.5f, 0.0f, 0.6f, 1.0f, 1.2f, 1.5f, 1.8f)
         ),
         EarbudProfile(
             id = "airpods_open",
             name = "AirPods / Open-Fit",
-            subtitle = "Restores deep sub seal & treble shimmer",
-            correctionDb = listOf(3.8f, 3.0f, 0.8f, -1.2f, 0.0f, 0.8f, 1.5f, 2.2f, 2.8f, 3.5f)
+            subtitle = "Adds deep warm sub seal & crisp highs",
+            correctionDb = listOf(2.8f, 2.2f, 0.8f, -0.5f, 0.0f, 0.5f, 0.8f, 1.0f, 1.5f, 1.8f)
         ),
         EarbudProfile(
             id = "bass_heavy",
             name = "Bass-Heavy IEMs",
-            subtitle = "Cuts boom · exposes hidden mids & plucks",
-            correctionDb = listOf(-1.8f, -2.8f, -3.5f, -3.0f, 0.0f, 1.4f, 2.5f, 3.2f, 3.2f, 2.8f)
+            subtitle = "Tightens boom · clarifies vocals & instruments",
+            correctionDb = listOf(-1.2f, -1.8f, -2.0f, -1.5f, 0.2f, 1.0f, 1.5f, 1.8f, 1.8f, 1.5f)
         ),
         EarbudProfile(
             id = "wireless_bt",
             name = "Bluetooth SBC / AAC",
-            subtitle = "Compensates codec roll-off above 10 kHz",
-            correctionDb = listOf(0.8f, 0.4f, -0.8f, -1.5f, 0.0f, 0.8f, 1.6f, 2.8f, 4.2f, 5.5f)
+            subtitle = "Restores natural air above 8 kHz",
+            correctionDb = listOf(0.8f, 0.4f, -0.4f, -0.8f, 0.0f, 0.4f, 0.8f, 1.4f, 2.2f, 2.8f)
         ),
         EarbudProfile(
             id = "flat_ref",
             name = "Flat Reference",
-            subtitle = "Zero headphone compensation offset",
+            subtitle = "Neutral uncolored output",
             correctionDb = listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
         )
     )
 
     /**
-     * All 8 studio listening modes upgraded to v1.2 high-specification tuning:
-     * deeper micro-detail lift, sharper pluck transients, richer 2.8 kHz+ harmonic
-     * exciter, wider mono-bass-safe M/S stage, and enhanced studio room depth.
+     * All 8 modes retuned from scratch in v2.0 for warm, clean, punchy,
+     * realistic cinema/studio audio — ZERO harsh distortion, ZERO volume drop!
      */
     val STUDIO_MODES = listOf(
+        StudioMode(
+            id = "atmos_cinema",
+            name = "Atmos Cinema",
+            shortLabel = "ATMOS",
+            tagline = "Realistic 360° spatial depth, warm cinema bass & silky out-of-head stage",
+            category = "SPATIAL",
+            specTier = "V2.0 · 3D FDN",
+            stageSpec = "360° STAGE · BINAURAL",
+            detailGainLabel = "ATM 82 · SUB 62 · AIR 48",
+            eqBandsDb = listOf(3.8f, 2.8f, 0.0f, -1.2f, 0.5f, 1.4f, 2.0f, 2.2f, 2.8f, 3.2f),
+            atmosImmersion = 0.82f,
+            revealDetail = 0.55f,
+            harmonicExciter = 0.44f,
+            transientClarity = 0.42f,
+            sideDetailBoost = 0.65f,
+            stereoWidth = 1.62f,
+            roomReflections = 0.54f,
+            crossfeed = 0.36f,
+            bassPunch = 0.62f,
+            preAmpDb = 0.0f
+        ),
         StudioMode(
             id = "hidden_detail",
             name = "Hidden Detail",
             shortLabel = "DETAIL",
-            tagline = "Maximum reveal of quiet plucks, reverb tails, shakers & backing layers",
+            tagline = "Cleanly lifts quiet plucks, acoustic strings, reverb tails & backing vocals",
             category = "SIGNATURE",
-            specTier = "V1.2 · ULTRA",
-            stageSpec = "165% WIDE · +88% SIDE",
-            detailGainLabel = "DTL 92 · AIR 78 · TRN 74",
-            eqBandsDb = listOf(2.5f, 1.8f, -1.5f, -3.5f, 0.5f, 1.8f, 3.5f, 4.5f, 5.5f, 6.5f),
-            revealDetail = 0.92f,
-            harmonicExciter = 0.78f,
-            transientClarity = 0.74f,
-            sideDetailBoost = 0.88f,
-            stereoWidth = 1.65f,
-            roomReflections = 0.48f,
-            crossfeed = 0.34f,
-            bassPunch = 0.42f,
-            preAmpDb = -3.0f
+            specTier = "V2.0 · CLARITY",
+            stageSpec = "148% WIDE · +62% SIDE",
+            detailGainLabel = "DTL 72 · AIR 52 · TRN 54",
+            eqBandsDb = listOf(1.8f, 1.2f, -0.8f, -1.8f, 0.4f, 1.5f, 2.6f, 2.8f, 3.2f, 3.5f),
+            atmosImmersion = 0.58f,
+            revealDetail = 0.72f,
+            harmonicExciter = 0.52f,
+            transientClarity = 0.54f,
+            sideDetailBoost = 0.62f,
+            stereoWidth = 1.48f,
+            roomReflections = 0.34f,
+            crossfeed = 0.32f,
+            bassPunch = 0.34f,
+            preAmpDb = 0.0f
+        ),
+        StudioMode(
+            id = "concert_hall",
+            name = "Concert Hall",
+            shortLabel = "HALL",
+            tagline = "Expansive lush live-venue acoustics with smooth natural decay",
+            category = "SPATIAL",
+            specTier = "V2.0 · STAGE",
+            stageSpec = "182% WIDE · DEEP HALL",
+            detailGainLabel = "ATM 94 · ROOM 76 · SUB 48",
+            eqBandsDb = listOf(2.8f, 2.0f, 0.2f, -1.0f, 0.2f, 1.0f, 1.8f, 2.0f, 2.6f, 3.0f),
+            atmosImmersion = 0.94f,
+            revealDetail = 0.52f,
+            harmonicExciter = 0.40f,
+            transientClarity = 0.32f,
+            sideDetailBoost = 0.74f,
+            stereoWidth = 1.82f,
+            roomReflections = 0.76f,
+            crossfeed = 0.42f,
+            bassPunch = 0.48f,
+            preAmpDb = -0.5f
         ),
         StudioMode(
             id = "studio_reference",
             name = "Studio Monitor",
             shortLabel = "STUDIO",
-            tagline = "High-spec nearfield monitor clarity with wider imaging & clean separation",
+            tagline = "Honest nearfield studio speakers with zero fatigue & clean separation",
             category = "REFERENCE",
-            specTier = "V1.2 · PRO",
-            stageSpec = "138% WIDE · +58% SIDE",
-            detailGainLabel = "DTL 68 · AIR 52 · TRN 58",
-            eqBandsDb = listOf(1.2f, 1.0f, -0.8f, -1.8f, 0.5f, 1.2f, 2.0f, 2.8f, 3.5f, 3.8f),
-            revealDetail = 0.68f,
-            harmonicExciter = 0.52f,
-            transientClarity = 0.58f,
-            sideDetailBoost = 0.58f,
-            stereoWidth = 1.38f,
-            roomReflections = 0.40f,
-            crossfeed = 0.48f,
-            bassPunch = 0.30f,
-            preAmpDb = -2.2f
-        ),
-        StudioMode(
-            id = "surround_3d",
-            name = "3D Surround",
-            shortLabel = "SURROUND",
-            tagline = "Expansive out-of-head binaural stage with deep 4-tap studio reflections",
-            category = "SPATIAL",
-            specTier = "V1.2 · MAX",
-            stageSpec = "195% WIDE · +96% SIDE",
-            detailGainLabel = "DTL 84 · AIR 72 · ROOM 82",
-            eqBandsDb = listOf(3.0f, 2.2f, -1.0f, -2.8f, -0.5f, 1.0f, 3.0f, 4.0f, 5.2f, 6.0f),
-            revealDetail = 0.84f,
-            harmonicExciter = 0.72f,
-            transientClarity = 0.64f,
-            sideDetailBoost = 0.96f,
-            stereoWidth = 1.95f,
-            roomReflections = 0.82f,
-            crossfeed = 0.42f,
-            bassPunch = 0.52f,
-            preAmpDb = -3.8f
-        ),
-        StudioMode(
-            id = "air_shimmer",
-            name = "Air & Shimmer",
-            shortLabel = "AIR",
-            tagline = "Hyper-crisp hi-hats, acoustic harmonics & airy high-studio sparkle",
-            category = "DETAIL",
-            specTier = "V1.2 · HI-AIR",
-            stageSpec = "162% WIDE · +82% SIDE",
-            detailGainLabel = "DTL 86 · AIR 95 · TRN 76",
-            eqBandsDb = listOf(0.8f, 0.5f, -1.5f, -2.8f, 0.5f, 1.8f, 3.8f, 5.5f, 7.0f, 8.5f),
-            revealDetail = 0.86f,
-            harmonicExciter = 0.95f,
-            transientClarity = 0.76f,
-            sideDetailBoost = 0.82f,
-            stereoWidth = 1.62f,
-            roomReflections = 0.44f,
-            crossfeed = 0.28f,
-            bassPunch = 0.22f,
-            preAmpDb = -4.2f
+            specTier = "V2.0 · PRO",
+            stageSpec = "128% WIDE · NEARFIELD",
+            detailGainLabel = "DTL 44 · AIR 34 · XF 46",
+            eqBandsDb = listOf(1.0f, 0.6f, -0.4f, -0.8f, 0.2f, 0.8f, 1.2f, 1.5f, 1.8f, 2.0f),
+            atmosImmersion = 0.36f,
+            revealDetail = 0.44f,
+            harmonicExciter = 0.34f,
+            transientClarity = 0.38f,
+            sideDetailBoost = 0.36f,
+            stereoWidth = 1.28f,
+            roomReflections = 0.26f,
+            crossfeed = 0.46f,
+            bassPunch = 0.24f,
+            preAmpDb = 0.0f
         ),
         StudioMode(
             id = "deep_sub",
-            name = "Tight Sub",
-            shortLabel = "SUB",
-            tagline = "Deep controlled sub-bass punch with boosted instrument clarity on top",
+            name = "Cinema Bass",
+            shortLabel = "BASS+",
+            tagline = "Deep chest-thumping warm sub bass with crisp vocals kept forward",
             category = "ENERGY",
-            specTier = "V1.2 · BASS+",
-            stageSpec = "150% WIDE · +62% SIDE",
-            detailGainLabel = "SUB 95 · DTL 72 · TRN 68",
-            eqBandsDb = listOf(7.5f, 6.5f, 3.0f, -2.2f, -0.5f, 1.0f, 2.5f, 3.5f, 4.2f, 4.5f),
-            revealDetail = 0.72f,
-            harmonicExciter = 0.62f,
-            transientClarity = 0.68f,
-            sideDetailBoost = 0.62f,
-            stereoWidth = 1.50f,
-            roomReflections = 0.36f,
+            specTier = "V2.0 · SUB",
+            stageSpec = "144% WIDE · PUNCH SUB",
+            detailGainLabel = "SUB 86 · ATM 58 · DTL 48",
+            eqBandsDb = listOf(5.2f, 4.2f, 2.0f, -1.0f, 0.0f, 1.0f, 1.8f, 2.2f, 2.6f, 2.6f),
+            atmosImmersion = 0.58f,
+            revealDetail = 0.48f,
+            harmonicExciter = 0.40f,
+            transientClarity = 0.50f,
+            sideDetailBoost = 0.42f,
+            stereoWidth = 1.44f,
+            roomReflections = 0.32f,
+            crossfeed = 0.30f,
+            bassPunch = 0.86f,
+            preAmpDb = -0.8f
+        ),
+        StudioMode(
+            id = "air_shimmer",
+            name = "Silk & Air",
+            shortLabel = "AIR",
+            tagline = "Smooth airy treble sparkle for acoustics, hi-hats & live vocals",
+            category = "DETAIL",
+            specTier = "V2.0 · HI-RES",
+            stageSpec = "146% WIDE · SILK AIR",
+            detailGainLabel = "AIR 68 · DTL 58 · TRN 48",
+            eqBandsDb = listOf(1.2f, 0.8f, -0.6f, -1.2f, 0.4f, 1.2f, 2.2f, 3.0f, 3.8f, 4.4f),
+            atmosImmersion = 0.52f,
+            revealDetail = 0.58f,
+            harmonicExciter = 0.68f,
+            transientClarity = 0.48f,
+            sideDetailBoost = 0.52f,
+            stereoWidth = 1.46f,
+            roomReflections = 0.34f,
             crossfeed = 0.28f,
-            bassPunch = 0.95f,
-            preAmpDb = -4.8f
+            bassPunch = 0.24f,
+            preAmpDb = -0.4f
         ),
         StudioMode(
             id = "vocal_focus",
             name = "Vocal Focus",
             shortLabel = "VOCAL",
-            tagline = "Intimate front-row vocals, guitar finger texture & breath micro-detail",
+            tagline = "Warm intimate center vocals with crisp breath & acoustic guitar detail",
             category = "DETAIL",
-            specTier = "V1.2 · HD",
-            stageSpec = "130% WIDE · +42% SIDE",
-            detailGainLabel = "DTL 82 · AIR 66 · TRN 58",
-            eqBandsDb = listOf(-0.5f, 0.0f, -2.0f, -2.8f, 1.8f, 3.5f, 5.0f, 4.0f, 3.2f, 4.5f),
-            revealDetail = 0.82f,
-            harmonicExciter = 0.66f,
-            transientClarity = 0.58f,
-            sideDetailBoost = 0.42f,
-            stereoWidth = 1.30f,
-            roomReflections = 0.34f,
-            crossfeed = 0.40f,
+            specTier = "V2.0 · HD",
+            stageSpec = "124% WIDE · CENTERED",
+            detailGainLabel = "DTL 56 · AIR 42 · XF 38",
+            eqBandsDb = listOf(0.5f, 0.2f, -1.0f, -1.4f, 1.2f, 2.4f, 3.0f, 2.4f, 2.0f, 2.4f),
+            atmosImmersion = 0.42f,
+            revealDetail = 0.56f,
+            harmonicExciter = 0.42f,
+            transientClarity = 0.36f,
+            sideDetailBoost = 0.28f,
+            stereoWidth = 1.24f,
+            roomReflections = 0.26f,
+            crossfeed = 0.38f,
             bassPunch = 0.22f,
-            preAmpDb = -2.8f
+            preAmpDb = 0.0f
         ),
         StudioMode(
             id = "warm_analog",
-            name = "Warm Analog",
-            shortLabel = "ANALOG",
-            tagline = "Rich tape-style low-mid body with elevated harmonic detail & room depth",
+            name = "Tube Warmth",
+            shortLabel = "TUBE",
+            tagline = "Rich vintage amplifier warmth with silky smooth highs & wide glow",
             category = "COLOR",
-            specTier = "V1.2 · TUBE",
-            stageSpec = "148% WIDE · +60% SIDE",
-            detailGainLabel = "DTL 74 · SUB 64 · ROOM 58",
-            eqBandsDb = listOf(4.0f, 3.8f, 2.2f, 0.0f, 1.0f, 1.8f, 1.5f, 1.2f, 2.5f, 3.2f),
-            revealDetail = 0.74f,
-            harmonicExciter = 0.56f,
-            transientClarity = 0.44f,
-            sideDetailBoost = 0.60f,
-            stereoWidth = 1.48f,
-            roomReflections = 0.58f,
-            crossfeed = 0.52f,
-            bassPunch = 0.64f,
-            preAmpDb = -3.0f
-        ),
-        StudioMode(
-            id = "late_night",
-            name = "Late Night",
-            shortLabel = "NIGHT",
-            tagline = "Full micro-detail & warm bass clarity engineered for low ear-safe volume",
-            category = "DYNAMIC",
-            specTier = "V1.2 · MAX DTL",
-            stageSpec = "156% WIDE · +78% SIDE",
-            detailGainLabel = "DTL 98 · AIR 68 · SUB 50",
-            eqBandsDb = listOf(4.5f, 3.8f, 1.0f, -2.2f, 1.0f, 2.4f, 3.2f, 4.0f, 5.0f, 5.5f),
-            revealDetail = 0.98f,
-            harmonicExciter = 0.68f,
-            transientClarity = 0.52f,
-            sideDetailBoost = 0.78f,
-            stereoWidth = 1.56f,
+            specTier = "V2.0 · AMP",
+            stageSpec = "142% WIDE · WARM HALL",
+            detailGainLabel = "SUB 58 · ATM 60 · ROOM 46",
+            eqBandsDb = listOf(3.2f, 2.8f, 1.6f, 0.2f, 0.8f, 1.2f, 1.0f, 0.8f, 1.5f, 2.0f),
+            atmosImmersion = 0.60f,
+            revealDetail = 0.48f,
+            harmonicExciter = 0.38f,
+            transientClarity = 0.28f,
+            sideDetailBoost = 0.44f,
+            stereoWidth = 1.42f,
             roomReflections = 0.46f,
-            crossfeed = 0.54f,
-            bassPunch = 0.50f,
-            preAmpDb = -3.0f
+            crossfeed = 0.48f,
+            bassPunch = 0.58f,
+            preAmpDb = 0.0f
         )
     )
 
     fun findMode(id: String): StudioMode? = STUDIO_MODES.find { it.id == id }
     fun findProfile(id: String): EarbudProfile =
         EARBUD_PROFILES.find { it.id == id } ?: EARBUD_PROFILES.first()
+    fun findLightTheme(id: String): LightTheme =
+        LIGHT_THEMES.find { it.id == id } ?: LIGHT_THEMES.first()
 
     /**
-     * Combines mode EQ (scaled gently by masterIntensity) + earbud profile correction,
-     * safely clamped to ±12 dB.
+     * Smooth musical combination of mode EQ + earbud profile correction,
+     * safely clamped to ±9 dB so songs never sound harsh or clipped.
      */
     fun combinedEqDb(settings: DspSettings): FloatArray {
         val profile = findProfile(settings.activeEarbudProfileId)
-        val scale = settings.masterIntensity.coerceIn(0.5f, 1.5f)
+        val scale = settings.masterIntensity.coerceIn(0.5f, 1.35f)
         return FloatArray(10) { i ->
-            val user = settings.eqBandsDb.getOrElse(i) { 0f } * (0.6f + 0.4f * scale)
+            val user = settings.eqBandsDb.getOrElse(i) { 0f } * (0.65f + 0.35f * scale)
             val corr = profile.correctionDb.getOrElse(i) { 0f }
-            (user + corr).coerceIn(-12f, 12f)
+            (user + corr).coerceIn(-9f, 9f)
         }
     }
 
     /**
-     * Calculates safe negative pre-amp gain to guarantee zero clipping before limiting.
+     * Smart, transparent headroom guard (v2.0): prevents clipping without making
+     * the song sound 8 dB quieter than Bypass!
      */
     fun effectivePreAmpDb(settings: DspSettings): Float {
-        if (!settings.autoHeadroom) return settings.preAmpDb.coerceIn(-12f, 6f)
+        if (!settings.autoHeadroom) return settings.preAmpDb.coerceIn(-9f, 6f)
         val combined = combinedEqDb(settings)
         val maxBoost = combined.maxOrNull() ?: 0f
-        val extra = (settings.harmonicExciter * 1.6f) + (settings.bassPunch * 1.8f) +
-            (settings.revealDetail * 1.5f)
-        val safe = -(maxBoost * 0.62f + extra * 0.42f).coerceIn(0f, 10.5f)
-        return minOf(settings.preAmpDb, safe).coerceIn(-12f, 3f)
+        val gentleDrop = -(maxBoost * 0.38f).coerceIn(0f, 3.2f)
+        return (settings.preAmpDb + gentleDrop).coerceIn(-6f, 4f)
     }
 }

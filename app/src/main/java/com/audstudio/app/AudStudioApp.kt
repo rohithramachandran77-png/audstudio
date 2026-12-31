@@ -112,6 +112,7 @@ class AudStudioApp : Application() {
             cur.copy(
                 activeModeId = mode.id,
                 eqBandsDb = mode.eqBandsDb,
+                atmosImmersion = mode.atmosImmersion,
                 revealDetail = mode.revealDetail,
                 harmonicExciter = mode.harmonicExciter,
                 transientClarity = mode.transientClarity,
@@ -129,7 +130,7 @@ class AudStudioApp : Application() {
         val cur = _settingsFlow.value
         val next = cur.eqBandsDb.toMutableList()
         if (index in next.indices) {
-            next[index] = gainDb.coerceIn(-12f, 12f)
+            next[index] = gainDb.coerceIn(-9f, 9f)
             updateSettings(cur.copy(activeModeId = "custom", eqBandsDb = next))
         }
     }
@@ -161,7 +162,8 @@ class AudStudioApp : Application() {
             crossfeed = s.crossfeed,
             bassPunch = s.bassPunch,
             preAmpDb = s.preAmpDb,
-            masterIntensity = s.masterIntensity
+            masterIntensity = s.masterIntensity,
+            atmosImmersion = s.atmosImmersion
         )
         val updated = listOf(preset) + _customPresetsFlow.value
         _customPresetsFlow.value = updated
@@ -183,7 +185,8 @@ class AudStudioApp : Application() {
                 crossfeed = preset.crossfeed,
                 bassPunch = preset.bassPunch,
                 preAmpDb = preset.preAmpDb,
-                masterIntensity = preset.masterIntensity
+                masterIntensity = preset.masterIntensity,
+                atmosImmersion = preset.atmosImmersion
             )
         )
     }
@@ -224,6 +227,10 @@ class AudStudioApp : Application() {
             peakLeft = dsp.peakLeft,
             peakRight = dsp.peakRight,
             rmsDb = dsp.rmsDb,
+            bassEnergy = dsp.bassEnergy,
+            midEnergy = dsp.midEnergy,
+            highEnergy = dsp.highEnergy,
+            atmosPhase = dsp.atmosPhase,
             stereoCorrelation = dsp.stereoCorrelation,
             sideEnergy = dsp.sideEnergy,
             gainReductionDb = dsp.gainReductionDb,

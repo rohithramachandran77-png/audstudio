@@ -136,7 +136,7 @@ fun EqualizerScreen(
         // 10-Band Vertical Hardware Faders
         StudioCard(padding = 10.dp) {
             SectionLabel(
-                title = "Band Faders (±12 dB)",
+                title = "Band Faders (±9 dB · Smooth Analog Q)",
                 trailing = "DRAG VERTICALLY"
             )
             Spacer(modifier = Modifier.height(10.dp))

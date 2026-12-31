@@ -4,6 +4,7 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import com.audstudio.app.model.AudioSessionInfo
@@ -13,14 +14,13 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 /**
- * Manages system-wide Android audio effects for external music apps
- * (Spotify, YouTube Music, Apple Music, etc.) via audio session binding
- * and optional Legacy Global Mix (session 0).
+ * Clean, zero-distortion system-wide Android audio FX controller (v2.0).
  *
- * Uses DynamicsProcessing (API 28+) with 10-band PreEQ, 3-band MBC
- * tuned for upward micro-detail clarity, PostEQ air correction, and Limiter,
- * plus Virtualizer surround. Falls back cleanly to Equalizer + BassBoost +
- * Virtualizer + LoudnessEnhancer on devices that reject DynamicsProcessing.
+ * Fixed v1.2 issues:
+ *   - No more double-stacked PreEQ + PostEQ ear-piercing treble screech
+ *   - Gentle transparent 3-band mastering MBC (warm punch, ZERO pumping!)
+ *   - Real PresetReverb room stage + Virtualizer binaural surround for Atmos immersion
+ *   - Balanced loudness so external streaming apps sound RICHER & FULLER, never quieter!
  */
 class SystemFxController {
 
@@ -32,6 +32,7 @@ class SystemFxController {
         var eq: Equalizer? = null,
         var bass: BassBoost? = null,
         var virtualizer: Virtualizer? = null,
+        var reverb: PresetReverb? = null,
         var loudness: LoudnessEnhancer? = null,
         val timestampMs: Long = System.currentTimeMillis()
     ) {
@@ -40,8 +41,9 @@ class SystemFxController {
             runCatching { eq?.release() }
             runCatching { bass?.release() }
             runCatching { virtualizer?.release() }
+            runCatching { reverb?.release() }
             runCatching { loudness?.release() }
-            dynamics = null; eq = null; bass = null; virtualizer = null; loudness = null
+            dynamics = null; eq = null; bass = null; virtualizer = null; reverb = null; loudness = null
         }
     }
 
@@ -49,7 +51,7 @@ class SystemFxController {
     @Volatile private var currentSettings = DspSettings()
     @Volatile var statusText: String = "STANDBY"
         private set
-    @Volatile var activeBackend: String = if (Build.VERSION.SDK_INT >= 28) "DynamicsProcessing" else "Standard FX"
+    @Volatile var activeBackend: String = if (Build.VERSION.SDK_INT >= 28) "Atmos DynamicsFX" else "Standard AudioFX"
         private set
     @Volatile var lastPackage: String = "Waiting for music app…"
         private set
@@ -107,7 +109,6 @@ class SystemFxController {
             return
         }
 
-        // Manage legacy global mix (session 0)
         if (settings.legacyGlobalMix && !bundles.containsKey(0)) {
             attachSession(0, "Global Mix")
         } else if (!settings.legacyGlobalMix && bundles.containsKey(0)) {
@@ -131,16 +132,15 @@ class SystemFxController {
     }
 
     private fun createBundle(sessionId: Int, packageName: String): SessionBundle? {
-        // Attempt modern DynamicsProcessing pipeline first (API 28+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val dp = try {
                 val cfg = DynamicsProcessing.Config.Builder(
                     DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                     2,
-                    true, 10,   // PreEQ: 10 bands
-                    true, 3,    // MBC: 3-band detail compressor
-                    true, 10,   // PostEQ: 10-band air & correction EQ
-                    true        // Limiter enabled
+                    true, 10,   // PreEQ: clean musical 10-band EQ + Earbud curve
+                    true, 3,    // MBC: transparent mastering glue compressor
+                    true, 2,    // PostEQ: gentle bass/air polish ONLY (no double treble screech!)
+                    true        // Limiter: transparent true-peak protection
                 ).build()
                 DynamicsProcessing(Int.MAX_VALUE / 4, sessionId, cfg)
             } catch (_: Throwable) {
@@ -148,23 +148,25 @@ class SystemFxController {
             }
             if (dp != null) {
                 val virt = runCatching { Virtualizer(0, sessionId) }.getOrNull()
+                val rev = runCatching { PresetReverb(0, sessionId) }.getOrNull()
                 return SessionBundle(
                     sessionId = sessionId,
                     packageName = packageName,
-                    backend = "DynamicsProcessing + M/S",
+                    backend = "Atmos DP + Spatial",
                     dynamics = dp,
-                    virtualizer = virt
+                    virtualizer = virt,
+                    reverb = rev
                 )
             }
         }
 
-        // Fallback to classic Android AudioEffect stack
         val eq = runCatching { Equalizer(0, sessionId) }.getOrNull()
         val bass = runCatching { BassBoost(0, sessionId) }.getOrNull()
         val virt = runCatching { Virtualizer(0, sessionId) }.getOrNull()
+        val rev = runCatching { PresetReverb(0, sessionId) }.getOrNull()
         val loud = runCatching { LoudnessEnhancer(sessionId) }.getOrNull()
 
-        if (eq == null && bass == null && virt == null && loud == null) {
+        if (eq == null && bass == null && virt == null && rev == null && loud == null) {
             return null
         }
 
@@ -175,6 +177,7 @@ class SystemFxController {
             eq = eq,
             bass = bass,
             virtualizer = virt,
+            reverb = rev,
             loudness = loud
         )
     }
@@ -183,8 +186,9 @@ class SystemFxController {
         val active = settings.masterEnabled && settings.systemFxEnabled
         val combinedDb = StudioPresets.combinedEqDb(settings)
         val effPreDb = StudioPresets.effectivePreAmpDb(settings)
+        val atmosOn = settings.atmosSpatialEnabled
+        val intensity = settings.masterIntensity.coerceIn(0.5f, 1.35f)
 
-        // Apply DynamicsProcessing (API 28+)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             bundle.dynamics?.let { dp ->
                 runCatching {
@@ -193,69 +197,66 @@ class SystemFxController {
                         dp.setInputGainAllChannelsTo(effPreDb)
                         val freqs = StudioPresets.EQ_FREQUENCIES_HZ
 
-                        // PreEQ: mode + earbud correction
+                        // PreEQ: clean musical 10-band curve + earbud profile
                         for (i in 0 until 10) {
-                            val preBand = DynamicsProcessing.EqBand(true, freqs[i], combinedDb[i])
-                            dp.setPreEqBandAllChannelsTo(i, preBand)
+                            dp.setPreEqBandAllChannelsTo(
+                                i, DynamicsProcessing.EqBand(true, freqs[i], combinedDb[i])
+                            )
                         }
 
-                        // MBC: 3-band dynamics tuned to lift quiet micro-instruments (v1.2 boosted specs)
-                        val intensity = settings.masterIntensity.coerceIn(0.5f, 1.5f)
-                        val reveal = (settings.revealDetail * intensity).coerceIn(0f, 1.4f)
-                        val punch = (settings.bassPunch * intensity).coerceIn(0f, 1.4f)
-                        val exciter = (settings.harmonicExciter * intensity).coerceIn(0f, 1.4f)
+                        // MBC: smooth transparent mastering glue (NO pumping, warm punch!)
+                        val punch = (settings.bassPunch * intensity).coerceIn(0f, 1.2f)
+                        val reveal = (settings.revealDetail * intensity).coerceIn(0f, 1.2f)
+                        val air = (settings.harmonicExciter * intensity).coerceIn(0f, 1.2f)
+
                         val mbcLow = DynamicsProcessing.MbcBand(
-                            true, 220f,
-                            8f, 115f,
-                            2.0f, -20f,
-                            6f, -55f, 1.0f,
-                            punch * 3.4f, 0.5f
+                            true, 200f,
+                            18f, 160f,
+                            1.45f, -18f,
+                            8f, -65f, 1.0f,
+                            punch * 2.2f, 0f
                         )
                         val mbcMid = DynamicsProcessing.MbcBand(
-                            true, 3000f,
-                            10f, 90f,
-                            1.8f + reveal * 1.6f, -27f,
-                            8f, -52f, 1.0f,
-                            reveal * 2.9f, reveal * 3.1f
+                            true, 3400f,
+                            16f, 140f,
+                            1.35f + reveal * 0.35f, -20f,
+                            8f, -65f, 1.0f,
+                            reveal * 1.6f, 0.8f
                         )
                         val mbcHigh = DynamicsProcessing.MbcBand(
                             true, 18000f,
-                            5f, 70f,
-                            1.7f + reveal * 1.4f, -29f,
-                            8f, -54f, 1.0f,
-                            (reveal * 2.4f + exciter * 3.1f), (exciter * 2.6f + reveal * 2.3f)
+                            12f, 110f,
+                            1.30f + air * 0.30f, -21f,
+                            8f, -65f, 1.0f,
+                            air * 1.5f, 0.8f
                         )
                         dp.setMbcBandAllChannelsTo(0, mbcLow)
                         dp.setMbcBandAllChannelsTo(1, mbcMid)
                         dp.setMbcBandAllChannelsTo(2, mbcHigh)
 
-                        // PostEQ: enhanced air & transient clarity shelf (v1.2)
-                        for (i in 0 until 10) {
-                            val extra = when (i) {
-                                6 -> settings.transientClarity * 1.4f * intensity
-                                7 -> settings.transientClarity * 2.4f * intensity
-                                8 -> settings.harmonicExciter * 3.2f * intensity
-                                9 -> settings.harmonicExciter * 4.0f * intensity
-                                else -> 0f
-                            }.coerceIn(-12f, 12f)
-                            val postBand = DynamicsProcessing.EqBand(true, freqs[i], extra)
-                            dp.setPostEqBandAllChannelsTo(i, postBand)
-                        }
-
-                        // Peak Limiter
-                        val limiter = DynamicsProcessing.Limiter(
-                            true, true, 0,
-                            2f, 60f, 10f,
-                            settings.limiterCeilingDb.coerceIn(-3f, 0f),
-                            0f
+                        // PostEQ: ONLY subtle final bass warmth & silk air polish
+                        dp.setPostEqBandAllChannelsTo(
+                            0, DynamicsProcessing.EqBand(true, 95f, (punch * 1.4f).coerceIn(0f, 1.8f))
                         )
-                        dp.setLimiterAllChannelsTo(limiter)
+                        dp.setPostEqBandAllChannelsTo(
+                            1, DynamicsProcessing.EqBand(true, 12500f, (air * 1.6f).coerceIn(0f, 2.0f))
+                        )
+
+                        // Clean peak limiter
+                        dp.setLimiterAllChannelsTo(
+                            DynamicsProcessing.Limiter(
+                                true, true, 0,
+                                2f, 95f, 8f,
+                                settings.limiterCeilingDb.coerceIn(-3f, 0f),
+                                0f
+                            )
+                        )
                     }
                 }
             }
         }
 
-        // Apply fallback Equalizer
+        // Fallback Equalizer
         bundle.eq?.let { eq ->
             runCatching {
                 eq.enabled = active
@@ -274,34 +275,49 @@ class SystemFxController {
             }
         }
 
-        // Apply BassBoost (v1.2 stronger tight bass)
+        // Smooth BassBoost
         bundle.bass?.let { bass ->
             runCatching {
-                val bStrength = (settings.bassPunch * settings.masterIntensity * 820f).roundToInt().coerceIn(0, 1000)
-                bass.enabled = active && bStrength > 40
-                if (bass.strengthSupported) {
-                    bass.setStrength(bStrength.toShort())
-                }
+                val bStrength = (settings.bassPunch * intensity * 620f).roundToInt().coerceIn(0, 850)
+                bass.enabled = active && bStrength > 30
+                if (bass.strengthSupported) bass.setStrength(bStrength.toShort())
             }
         }
 
-        // Apply Virtualizer (v1.2 wide studio surround)
+        // Realistic Atmos Virtualizer surround stage
         bundle.virtualizer?.let { virt ->
             runCatching {
-                val surroundNorm = (((settings.stereoWidth - 0.7f) / 1.3f * 0.72f +
-                    settings.roomReflections * 0.34f) * settings.masterIntensity).coerceIn(0f, 1f)
-                virt.enabled = active && surroundNorm > 0.05f
+                val norm = if (atmosOn) {
+                    (settings.atmosImmersion * 0.65f + ((settings.stereoWidth - 0.8f) / 1.2f) * 0.35f)
+                        .coerceIn(0f, 1f)
+                } else 0f
+                virt.enabled = active && norm > 0.05f
                 if (virt.strengthSupported) {
-                    virt.setStrength((surroundNorm * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+                    virt.setStrength((norm * 1000f).roundToInt().coerceIn(0, 1000).toShort())
                 }
             }
         }
 
-        // Apply LoudnessEnhancer (v1.2 micro-detail makeup lift on legacy devices)
+        // Subtle acoustic room PresetReverb (gives real Atmos cinema depth on supported phones)
+        bundle.reverb?.let { rev ->
+            runCatching {
+                val enableRev = active && atmosOn && settings.roomReflections > 0.25f
+                rev.enabled = enableRev
+                if (enableRev) {
+                    rev.preset = when {
+                        settings.atmosImmersion >= 0.85f -> PresetReverb.PRESET_LARGEHALL
+                        settings.atmosImmersion >= 0.58f -> PresetReverb.PRESET_MEDIUMROOM
+                        else -> PresetReverb.PRESET_SMALLROOM
+                    }
+                }
+            }
+        }
+
+        // Gentle loudness boost on fallback-only devices
         bundle.loudness?.let { loud ->
             runCatching {
-                val targetMb = (settings.revealDetail * settings.masterIntensity * 520f).roundToInt().coerceIn(0, 850)
-                loud.enabled = active && targetMb > 10
+                val targetMb = (settings.revealDetail * intensity * 260f).roundToInt().coerceIn(0, 400)
+                loud.enabled = active && targetMb > 15
                 loud.setTargetGain(targetMb)
             }
         }

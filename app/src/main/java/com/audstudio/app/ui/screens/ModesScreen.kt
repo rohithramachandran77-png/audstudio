@@ -46,11 +46,11 @@ fun ModesScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SectionLabel(
-            title = "Engineered Listening Modes · V1.2",
-            trailing = "${StudioPresets.STUDIO_MODES.size} HIGH-SPEC"
+            title = "Atmos & Studio Modes · V2.0",
+            trailing = "${StudioPresets.STUDIO_MODES.size} CLEAN"
         )
 
-        // 2-column grid of crisp black & white mode cards with V1.2 specs
+        // 2-column grid of crisp studio mode cards with V2.0 specs
         val chunked = StudioPresets.STUDIO_MODES.chunked(2)
         chunked.forEach { rowModes ->
             Row(
@@ -129,17 +129,28 @@ fun ModesScreen(
         // Deep Mastering DSP Rack
         StudioCard {
             SectionLabel(
-                title = "Mastering Rack · V1.2 Boost",
+                title = "Mastering Rack · V2.0 Atmos",
                 trailing = "FINE TUNE"
             )
             Spacer(modifier = Modifier.height(14.dp))
 
             PrecisionSlider(
+                title = "Atmos 3D Immersion",
+                subtitle = "Hadamard FDN surround space & height virtualization",
+                valueText = "${(settings.atmosImmersion * 100).roundToInt()}%",
+                value = settings.atmosImmersion,
+                onValueChange = {
+                    onUpdateSettings(settings.copy(activeModeId = "custom", atmosImmersion = it))
+                }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            PrecisionSlider(
                 title = "Master Mode Intensity",
-                subtitle = "Global multiplier for EQ, detail lift, air, bass & stereo width",
+                subtitle = "Gentle musical multiplier across EQ, bass, air & surround",
                 valueText = "${(settings.masterIntensity * 100).roundToInt()}%",
                 value = settings.masterIntensity,
-                valueRange = 0.5f..1.5f,
+                valueRange = 0.5f..1.35f,
                 onValueChange = {
                     onUpdateSettings(settings.copy(masterIntensity = it))
                 }

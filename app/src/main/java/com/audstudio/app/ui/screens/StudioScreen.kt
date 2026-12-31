@@ -39,14 +39,21 @@ import com.audstudio.app.model.DspSettings
 import com.audstudio.app.model.EngineTelemetry
 import com.audstudio.app.model.StudioMode
 import com.audstudio.app.model.StudioPresets
+import com.audstudio.app.ui.components.AtmosHaloVisualizer
 import com.audstudio.app.ui.components.HardwareToggle
+import com.audstudio.app.ui.components.LightThemePill
 import com.audstudio.app.ui.components.ModePill
 import com.audstudio.app.ui.components.PrecisionSlider
 import com.audstudio.app.ui.components.SectionLabel
 import com.audstudio.app.ui.components.SpectrumAnalyzerCanvas
 import com.audstudio.app.ui.components.StereoFieldRadar
 import com.audstudio.app.ui.components.StudioCard
+import com.audstudio.app.ui.components.ToneLightingStrip
 import com.audstudio.app.ui.components.VuMeterBar
+import com.audstudio.app.ui.components.accentColor
+import com.audstudio.app.ui.components.bassColor
+import com.audstudio.app.ui.components.highColor
+import com.audstudio.app.ui.components.midColor
 import com.audstudio.app.ui.theme.AudColors
 import kotlin.math.roundToInt
 
@@ -65,6 +72,8 @@ fun StudioScreen(
     val scroll = rememberScrollState()
     val activeMode = StudioPresets.findMode(settings.activeModeId)
     val activeProfile = StudioPresets.findProfile(settings.activeEarbudProfileId)
+    val theme = StudioPresets.findLightTheme(settings.activeLightThemeId)
+    val accent = if (settings.lightingEnabled) theme.accentColor() else AudColors.PureWhite
 
     Column(
         modifier = Modifier
@@ -73,8 +82,11 @@ fun StudioScreen(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Real-time Spectrum & A/B Bypass Console Card
-        StudioCard(highlighted = settings.masterEnabled) {
+        // Centerpiece 360° Atmos Amplifier Lighting Console
+        StudioCard(
+            highlighted = settings.masterEnabled,
+            glowColor = if (settings.lightingEnabled && settings.masterEnabled) accent else null
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -82,12 +94,14 @@ fun StudioScreen(
             ) {
                 Column {
                     Text(
-                        text = if (settings.masterEnabled) "ENGINE ACTIVE" else "A/B BYPASS · FLAT",
+                        text = if (settings.masterEnabled && settings.atmosSpatialEnabled) "3D ATMOS ACTIVE"
+                        else if (settings.masterEnabled) "STEREO DSP ACTIVE"
+                        else "A/B BYPASS · FLAT",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.4.sp,
-                        color = if (settings.masterEnabled) AudColors.PureWhite else AudColors.TextMuted
+                        letterSpacing = 1.3.sp,
+                        color = if (settings.masterEnabled) accent else AudColors.TextMuted
                     )
                     Text(
                         text = "${telemetry.sampleRateHz / 1000} kHz · ${activeProfile.name}",
@@ -97,51 +111,72 @@ fun StudioScreen(
                     )
                 }
                 HardwareToggle(
-                    checked = settings.masterEnabled,
-                    onCheckedChange = { onUpdateSettings(settings.copy(masterEnabled = it)) },
-                    labelOn = "DSP ON",
-                    labelOff = "BYPASS"
+                    checked = settings.atmosSpatialEnabled,
+                    onCheckedChange = { onUpdateSettings(settings.copy(atmosSpatialEnabled = it)) },
+                    labelOn = "3D ON",
+                    labelOff = "3D OFF",
+                    activeColor = accent
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            SpectrumAnalyzerCanvas(
-                bands = telemetry.spectrum,
-                masterEnabled = settings.masterEnabled,
-                isPlaying = telemetry.isPlaying,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-            )
+            // 360° Reactive Atmos Sound Halo
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                AtmosHaloVisualizer(
+                    bassEnergy = telemetry.bassEnergy,
+                    midEnergy = telemetry.midEnergy,
+                    highEnergy = telemetry.highEnergy,
+                    atmosPhase = telemetry.atmosPhase,
+                    spectrum = telemetry.spectrum,
+                    theme = theme,
+                    atmosEnabled = settings.atmosSpatialEnabled,
+                    masterEnabled = settings.masterEnabled,
+                    isPlaying = telemetry.isPlaying,
+                    modifier = Modifier.size(196.dp)
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("31 Hz", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = AudColors.TextMuted)
-                Text("250 Hz", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = AudColors.TextMuted)
-                Text("2 kHz", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = AudColors.TextMuted)
-                Text("AIR · 16 kHz", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = AudColors.PureWhite)
-            }
+            // Live Bass / Mid / Air LED Tone Strip
+            ToneLightingStrip(
+                bassEnergy = telemetry.bassEnergy,
+                midEnergy = telemetry.midEnergy,
+                highEnergy = telemetry.highEnergy,
+                theme = theme,
+                enabled = settings.masterEnabled && settings.lightingEnabled
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Colorful Amplifier Light Theme Picker
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                VuMeterBar(telemetry.peakLeft, "L", Modifier.weight(1f))
-                VuMeterBar(telemetry.peakRight, "R", Modifier.weight(1f))
+                StudioPresets.LIGHT_THEMES.forEach { lt ->
+                    LightThemePill(
+                        theme = lt,
+                        selected = settings.activeLightThemeId == lt.id,
+                        onClick = {
+                            onUpdateSettings(settings.copy(activeLightThemeId = lt.id, lightingEnabled = true))
+                        }
+                    )
+                }
             }
         }
 
-        // Studio Mode Strip
+        // Studio Sound Mode Pills
         SectionLabel(
-            title = "Studio Mode",
-            trailing = activeMode?.shortLabel ?: "CUSTOM"
+            title = "Sound Mode · V2.0",
+            trailing = activeMode?.shortLabel ?: "CUSTOM",
+            trailingColor = accent
         )
         Row(
             modifier = Modifier
@@ -153,6 +188,7 @@ fun StudioScreen(
                 ModePill(
                     label = mode.shortLabel,
                     selected = settings.activeModeId == mode.id,
+                    activeColor = accent,
                     onClick = { onApplyMode(mode) }
                 )
             }
@@ -160,16 +196,14 @@ fun StudioScreen(
         if (activeMode != null) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = activeMode.specTier,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    color = AudColors.PureWhite
+                    color = accent
                 )
                 Text(
                     text = activeMode.stageSpec,
@@ -178,38 +212,79 @@ fun StudioScreen(
                     color = AudColors.TextSecondary
                 )
             }
-            Text(
-                text = activeMode.tagline,
-                fontSize = 11.sp,
-                color = AudColors.TextMuted
-            )
+            Text(activeMode.tagline, fontSize = 11.sp, color = AudColors.TextMuted)
         }
 
-        // Signature Macro Controls: Reveal Hidden Instruments + Surround + Air
+        // Colorful Reactive Amplifier Spectrum Analyzer
+        StudioCard(glowColor = if (settings.lightingEnabled) theme.midColor() else null) {
+            SectionLabel(
+                title = "Live Tone Spectrum",
+                trailing = "RMS ${String.format("%.1f", telemetry.rmsDb)} dB",
+                trailingColor = accent
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            SpectrumAnalyzerCanvas(
+                bands = telemetry.spectrum,
+                masterEnabled = settings.masterEnabled,
+                isPlaying = telemetry.isPlaying,
+                theme = theme,
+                lightingEnabled = settings.lightingEnabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("SUB · 31", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = theme.bassColor())
+                Text("VOCAL · 1K", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = theme.midColor())
+                Text("AIR · 16K", fontFamily = FontFamily.Monospace, fontSize = 9.sp, color = theme.highColor())
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                VuMeterBar(telemetry.peakLeft, "L", theme.bassColor(), theme.highColor(), Modifier.weight(1f))
+                VuMeterBar(telemetry.peakRight, "R", theme.midColor(), theme.highColor(), Modifier.weight(1f))
+            }
+        }
+
+        // Atmos & Sound Clarity Controls
         StudioCard {
             SectionLabel(
-                title = "Hidden Instrument Engine · V1.2",
-                trailing = if (settings.masterEnabled) "LIVE" else "FLAT"
+                title = "Atmos 3D & Clarity Engine",
+                trailing = if (settings.masterEnabled) "CLEAN DSP" else "FLAT",
+                trailingColor = accent
             )
             Spacer(modifier = Modifier.height(12.dp))
 
             PrecisionSlider(
-                title = "Mode Intensity",
-                subtitle = "Scales every active mode's EQ, micro-detail, air & surround power",
-                valueText = "${(settings.masterIntensity * 100).roundToInt()}%",
-                value = settings.masterIntensity,
-                valueRange = 0.5f..1.5f,
+                title = "Atmos Immersion",
+                subtitle = "Hadamard FDN 360° spatial height & cinema surround depth",
+                valueText = "${(settings.atmosImmersion * 100).roundToInt()}%",
+                value = settings.atmosImmersion,
+                accentColor = accent,
                 onValueChange = {
-                    onUpdateSettings(settings.copy(masterIntensity = it))
+                    onUpdateSettings(settings.copy(activeModeId = "custom", atmosImmersion = it))
+                }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            PrecisionSlider(
+                title = "Cinema Sub Bass",
+                subtitle = "Deep warm punch without muddying vocals",
+                valueText = "${(settings.bassPunch * 100).roundToInt()}%",
+                value = settings.bassPunch,
+                accentColor = theme.bassColor(),
+                onValueChange = {
+                    onUpdateSettings(settings.copy(activeModeId = "custom", bassPunch = it))
                 }
             )
             Spacer(modifier = Modifier.height(14.dp))
 
             PrecisionSlider(
                 title = "Reveal Detail",
-                subtitle = "Upward micro-detail lift for quiet plucks, pads & reverb tails",
+                subtitle = "Clean band-limited lift for quiet guitars, strings & vocals",
                 valueText = "${(settings.revealDetail * 100).roundToInt()}%",
                 value = settings.revealDetail,
+                accentColor = theme.midColor(),
                 onValueChange = {
                     onUpdateSettings(settings.copy(activeModeId = "custom", revealDetail = it))
                 }
@@ -217,35 +292,25 @@ fun StudioScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             PrecisionSlider(
-                title = "Harmonic Air",
-                subtitle = "Synthesizes studio sparkle & hi-hat overtones above 2.8 kHz",
+                title = "Silk Air Sparkle",
+                subtitle = "Gentle harmonic sheen above 4.5 kHz (zero harshness)",
                 valueText = "${(settings.harmonicExciter * 100).roundToInt()}%",
                 value = settings.harmonicExciter,
+                accentColor = theme.highColor(),
                 onValueChange = {
                     onUpdateSettings(settings.copy(activeModeId = "custom", harmonicExciter = it))
                 }
             )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            PrecisionSlider(
-                title = "Side Instrument Separation",
-                subtitle = "Pulls out subtle panned backing layers from L−R side field",
-                valueText = "${(settings.sideDetailBoost * 100).roundToInt()}%",
-                value = settings.sideDetailBoost,
-                onValueChange = {
-                    onUpdateSettings(settings.copy(activeModeId = "custom", sideDetailBoost = it))
-                }
-            )
         }
 
-        // Studio Surround Field Card with Live Radar
+        // Surround Stage Radar Card
         StudioCard {
             SectionLabel(
-                title = "Studio Surround Field",
-                trailing = "WIDTH ${(settings.stereoWidth * 100).roundToInt()}%"
+                title = "Spatial Stage Radar",
+                trailing = "WIDTH ${(settings.stereoWidth * 100).roundToInt()}%",
+                trailingColor = accent
             )
             Spacer(modifier = Modifier.height(10.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -256,72 +321,50 @@ fun StudioScreen(
                     sideEnergy = telemetry.sideEnergy,
                     correlation = telemetry.stereoCorrelation,
                     masterEnabled = settings.masterEnabled,
-                    modifier = Modifier
-                        .size(width = 112.dp, height = 84.dp)
+                    accentColor = accent,
+                    modifier = Modifier.size(width = 112.dp, height = 84.dp)
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "OUT-OF-HEAD STAGING",
+                        text = "BINAURAL + FDN HALL",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
                         color = AudColors.PureWhite
                     )
                     Text(
-                        text = "Mono-bass-safe M/S widening, nearfield crossfeed & 4-tap room reflections.",
+                        text = "Head-shadow crossfeed anchors vocals cleanly while wide hall ambience wraps around you.",
                         fontSize = 11.sp,
                         color = AudColors.TextMuted
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "RMS ${String.format("%.1f", telemetry.rmsDb)} dB",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            color = AudColors.TextSecondary
-                        )
-                        Text(
-                            text = "LIM ${String.format("%.1f", telemetry.gainReductionDb)} dB",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            color = AudColors.TextSecondary
-                        )
-                    }
+                    Text(
+                        text = "LIM ${String.format("%.1f", telemetry.gainReductionDb)} dB · SIDE ${(telemetry.sideEnergy * 100).toInt()}%",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 9.sp,
+                        color = AudColors.TextSecondary
+                    )
                 }
             }
-
             Spacer(modifier = Modifier.height(12.dp))
             PrecisionSlider(
                 title = "Stereo Width",
                 valueText = "${(settings.stereoWidth * 100).roundToInt()}%",
                 value = settings.stereoWidth,
-                valueRange = 0.5f..2.2f,
+                valueRange = 0.6f..1.95f,
+                accentColor = accent,
                 onValueChange = {
                     onUpdateSettings(settings.copy(activeModeId = "custom", stereoWidth = it))
                 }
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            PrecisionSlider(
-                title = "Room Reflections",
-                valueText = "${(settings.roomReflections * 100).roundToInt()}%",
-                value = settings.roomReflections,
-                onValueChange = {
-                    onUpdateSettings(settings.copy(activeModeId = "custom", roomReflections = it))
-                }
-            )
         }
 
-        // Built-In Studio Reference Player Deck
+        // Audition Player Deck
         StudioCard {
             SectionLabel(
                 title = "Audition Player",
                 trailing = if (telemetry.isDemoTrack) "DEMO TRACK" else "LOCAL FILE"
             )
             Spacer(modifier = Modifier.height(10.dp))
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -331,7 +374,7 @@ fun StudioScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(AudColors.PureWhite)
+                        .background(accent)
                         .clickable {
                             if (!telemetry.isPlaying && telemetry.positionMs == 0L && telemetry.isDemoTrack) {
                                 onPlayDemo()
@@ -348,7 +391,6 @@ fun StudioScreen(
                         modifier = Modifier.size(26.dp)
                     )
                 }
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = telemetry.trackTitle,
@@ -367,17 +409,10 @@ fun StudioScreen(
                     )
                 }
             }
-
             if (telemetry.errorMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = telemetry.errorMessage,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = AudColors.PureWhite
-                )
+                Text(telemetry.errorMessage, fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = theme.bassColor())
             }
-
             Spacer(modifier = Modifier.height(12.dp))
             val dur = telemetry.durationMs.coerceAtLeast(1L).toFloat()
             PrecisionSlider(
@@ -385,19 +420,16 @@ fun StudioScreen(
                 valueText = formatMs(telemetry.durationMs),
                 value = telemetry.positionMs.toFloat().coerceIn(0f, dur),
                 valueRange = 0f..dur,
+                accentColor = accent,
                 onValueChange = { onSeek(it.toLong()) }
             )
-
             Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(AudColors.PureWhite)
+                        .background(accent)
                         .clickable { onPickSong() }
                         .padding(vertical = 11.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -405,13 +437,7 @@ fun StudioScreen(
                 ) {
                     Icon(Icons.Rounded.FolderOpen, null, tint = AudColors.VoidBlack, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "OPEN SONG",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AudColors.VoidBlack
-                    )
+                    Text("OPEN SONG", fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AudColors.VoidBlack)
                 }
                 Row(
                     modifier = Modifier
@@ -426,22 +452,13 @@ fun StudioScreen(
                 ) {
                     Icon(Icons.Rounded.GraphicEq, null, tint = AudColors.PureWhite, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "STUDIO DEMO",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AudColors.PureWhite
-                    )
+                    Text("ATMOS DEMO", fontFamily = FontFamily.Monospace, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AudColors.PureWhite)
                 }
             }
         }
 
         // System-Wide Status Strip
-        StudioCard(
-            modifier = Modifier.clickable { onOpenSystemTab() },
-            padding = 12.dp
-        ) {
+        StudioCard(modifier = Modifier.clickable { onOpenSystemTab() }, padding = 12.dp) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -453,8 +470,7 @@ fun StudioScreen(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp,
-                        color = AudColors.PureWhite
+                        color = accent
                     )
                     Text(
                         text = "${telemetry.lastSessionPackage} · ${telemetry.systemFxBackend}",
@@ -464,12 +480,7 @@ fun StudioScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    text = "CONFIGURE →",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    color = AudColors.PureWhite
-                )
+                Text("SETUP →", fontFamily = FontFamily.Monospace, fontSize = 10.sp, color = AudColors.PureWhite)
             }
         }
 
@@ -479,7 +490,5 @@ fun StudioScreen(
 
 private fun formatMs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
-    val m = totalSec / 60L
-    val s = totalSec % 60L
-    return String.format("%02d:%02d", m, s)
+    return String.format("%02d:%02d", totalSec / 60L, totalSec % 60L)
 }

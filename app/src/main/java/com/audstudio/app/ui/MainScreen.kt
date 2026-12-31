@@ -78,12 +78,16 @@ fun MainScreen(
     var activeTab by remember { mutableIntStateOf(0) }
     var telemetry by remember { mutableStateOf(app.snapshotTelemetry()) }
     var sessions by remember { mutableStateOf(app.systemFx.getSessionsSnapshot()) }
+    val lightTheme = com.audstudio.app.model.StudioPresets.findLightTheme(settings.activeLightThemeId)
+    val accent = if (settings.lightingEnabled && settings.masterEnabled) {
+        androidx.compose.ui.graphics.Color(lightTheme.accentHex)
+    } else AudColors.PureWhite
 
     LaunchedEffect(Unit) {
         while (true) {
             telemetry = app.snapshotTelemetry()
             sessions = app.systemFx.getSessionsSnapshot()
-            delay(if (telemetry.isPlaying) 40L else 450L)
+            delay(if (telemetry.isPlaying) 36L else 420L)
         }
     }
 
@@ -116,7 +120,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(RoundedCornerShape(7.dp))
-                                .background(AudColors.PureWhite),
+                                .background(accent),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -137,11 +141,11 @@ fun MainScreen(
                                 color = AudColors.PureWhite
                             )
                             Text(
-                                text = if (settings.masterEnabled) "V1.2 DSP · ${app.activeModeLabel()}" else "BYPASSED · FLAT",
+                                text = if (settings.masterEnabled) "V2.0 ATMOS · ${app.activeModeLabel()}" else "BYPASSED · FLAT",
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 9.sp,
                                 letterSpacing = 1.sp,
-                                color = AudColors.TextMuted
+                                color = if (settings.masterEnabled) accent.copy(alpha = 0.85f) else AudColors.TextMuted
                             )
                         }
                     }
@@ -149,10 +153,10 @@ fun MainScreen(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(if (settings.masterEnabled) AudColors.PureWhite else AudColors.SurfaceElevated)
+                            .background(if (settings.masterEnabled) accent else AudColors.SurfaceElevated)
                             .border(
                                 1.dp,
-                                if (settings.masterEnabled) AudColors.PureWhite else AudColors.HairlineStrong,
+                                if (settings.masterEnabled) accent else AudColors.HairlineStrong,
                                 RoundedCornerShape(20.dp)
                             )
                             .clickable {
@@ -178,7 +182,27 @@ fun MainScreen(
                         )
                     }
                 }
-                HorizontalDivider(color = AudColors.Hairline, thickness = 1.dp)
+                // Live glowing amplifier edge strip reacting to song tone
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 0.dp)
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                if (settings.lightingEnabled && settings.masterEnabled) {
+                                    listOf(
+                                        androidx.compose.ui.graphics.Color(lightTheme.bassHex)
+                                            .copy(alpha = 0.35f + telemetry.bassEnergy * 0.65f),
+                                        androidx.compose.ui.graphics.Color(lightTheme.midHex)
+                                            .copy(alpha = 0.35f + telemetry.midEnergy * 0.65f),
+                                        androidx.compose.ui.graphics.Color(lightTheme.highHex)
+                                            .copy(alpha = 0.35f + telemetry.highEnergy * 0.65f)
+                                    )
+                                } else listOf(AudColors.Hairline, AudColors.Hairline)
+                            )
+                        )
+                        .padding(top = 2.dp)
+                )
             }
         },
         bottomBar = {
@@ -201,7 +225,7 @@ fun MainScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) AudColors.PureWhite else AudColors.VoidBlack)
+                                .background(if (selected) accent else AudColors.VoidBlack)
                                 .clickable { activeTab = idx }
                                 .padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
