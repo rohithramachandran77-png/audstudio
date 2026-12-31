@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">audstudio</string>
+    <string name="notification_channel_name">audstudio Audio Engine</string>
+    <string name="notification_channel_desc">Real-time studio DSP processing and playback controls</string>
+</resources>
